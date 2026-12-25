@@ -289,7 +289,25 @@ window.SUMI = window.SUMI || {};
     for (const a of act) { const i = questDef(a.id) && SUMI.Sim.questInfo(G, a.id); if (i && i.ok) n++; }
     show(E.badge, n > 0); txt(E.badge, n);
     attr(E.bQuests, 'aria-label', n ? 'Quests, ' + n + ' ready to claim' : 'Quests');
-    if (panel === 'quests') { syncQuests(full, E.qlist, false, 99); show(E.qnone, !full.size); }
+    if (panel === 'quests') {
+      syncQuests(full, E.qlist, false, 99); show(E.qnone, !full.size); syncVisitor();
+      if (!full.size) { const l = SUMI.Sim.nextQuestLevel(G); txt(E.qnone, l > G.level ? 'Nobody in town needs help right now. The next request comes at level ' + l + '.' : 'You have helped everyone in town. Travellers still come up the road: look for the “!” and tap them.'); }
+    }
+  }
+  /* the traveller also has a line in the quest panel, so nobody has to hunt for them on the map */
+  let vKey = '';
+  function syncVisitor() {
+    const v = SUMI.Sim.visitor(G), key = v ? v.id + ':' + v.yes + ':' + v.have : '';
+    show(E.visit, v); if (!v || key === vKey) return;
+    vKey = key;
+    E.visit.replaceChildren(h('div', 'sm-qhead', walker(v.person.kind, 52), h('div', '', h('b', '', v.person.name), h('div', 'sm-dim', v.person.role + ', passing through'))),
+      h('div', 'sm-goal', 'Asks for ' + fmt(v.n) + ' ' + resName(v.good, v.n) + '. You have ' + fmt(have(G, v.good)) + '.'),
+      h('div', 'sm-qfoot', h('span', '', h('span', 'sm-dim', 'Pays '), amounts(v.reward, '+')), btn('sm-line', () => { setPanel(null); if (api.findVisitor) api.findVisitor(); visitor(); }, 'Talk')));
+  }
+  function walker(kind, px) {             // the same small figure that walks the road, drawn large
+    const c = h('canvas', 'sm-art'), k = Math.min(3, Math.max(1, window.devicePixelRatio || 1)); c.setAttribute('aria-hidden', 'true');
+    c.width = c.height = Math.round(px * k); c.style.width = c.style.height = px + 'px';
+    const x = c.getContext('2d'), s = c.height / 27; x.scale(s, s); SUMI.Art.drawPerson(x, 13, 25, 0, kind, 1); return c;
   }
   function openQuests() {
     // finished quests first, sorted only on opening so nothing moves under a finger later
@@ -345,6 +363,7 @@ window.SUMI = window.SUMI || {};
     const el = btn('sm-item' + (hot === id ? ' sm-hot' : ''), () => { if (reason) toast(d.name + ': ' + reason + '.'); else tell(api.startPlace(id)); },
       h('span', 'sm-ihead', bIcon(id, 52), h('span', '', h('b', '', d.name), h('span', 'sm-dim', kanji(d.kanji), ' ' + d.w + '×' + d.h + ' tiles'))),
       lines, h('span', 'sm-ifoot', cost.el, h('span', 'sm-dim', d.buildSec ? 'Takes ' + dur(d.buildSec) : 'Instant'), why));
+    el.dataset.id = id;
     return { id, el, update() {
       const locked = G.level < (d.unlock || 1);
       const count = d.max ? G.buildings.filter(b => b.type === id).length : 0;
@@ -452,7 +471,8 @@ window.SUMI = window.SUMI || {};
         off(skip, !!skipWhy);
       }
       const cp = Number(i.charmPct) || 0;
-      show(bonus, cp > 0); if (cp > 0) txt(bonus, 'Charm nearby: +' + Math.round(cp) + '% income');
+      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, more = [cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : ''].filter(Boolean).join('. ');
+      show(bonus, more); if (more) txt(bonus, more);
       if (up) {
         upWhy = i.canUpgrade ? '' : i.why || 'This cannot be upgraded right now.';
         txt(upNote, upWhy); show(upNote, upWhy); off(up, !!upWhy); upCost.update(G);
@@ -489,7 +509,9 @@ window.SUMI = window.SUMI || {};
     pump();
   }
   // Celebrations wait until nothing else is open and the player is not in the middle of placing something.
-  function pump() { if (!dlg && queue.length && mode.mode === 'normal') openDlg(queue.shift()()); }
+  let held = false;                     // true while the opening plays
+  function hold(on) { held = !!on; if (!held) pump(); }
+  function pump() { if (!dlg && !held && queue.length && mode.mode === 'normal') openDlg(queue.shift()()); }
   function later(make) { queue.push(make); pump(); }
   const early = () => Date.now() - dlgAt < 350;       // a tap meant for the town must not dismiss a new dialog
   const okBtn = t => btn('sm-red sm-main', () => { if (!early()) closeDlg(); }, t);
@@ -519,6 +541,33 @@ window.SUMI = window.SUMI || {};
         h('p', 'sm-mid', n ? n + (n === 1 ? ' building is' : ' buildings are') + ' ready to collect. Tap the bubbles above the roofs.' : 'Nothing is waiting to be collected yet.'),
         okBtn('Back to town')] };
     });
+  }
+  function festival(f) {
+    if (!root) return;
+    later(() => ({ kind: 'fest', label: 'Lantern festival', nodes: [
+      h('div', 'sm-big', kanji('祭', 'sm-stamp'), h('h2', '', 'Lantern festival'), h('p', '', 'Tonight every street hangs up its lanterns.')),
+      h('p', 'sm-mid', 'Homes pay ' + f.homePct + '% more until the lights go out.'),
+      okBtn('Light the lanterns')] }));
+  }
+  function updateFest() {
+    const on = SUMI.Sim.festive(G); show(E.fest, on);
+    if (on) txt(E.festT, 'Lantern festival: homes pay ' + D().FESTIVAL.homePct + '% more for ' + dur((G.fest.t1 - T) / 1000));
+  }
+  function visitor() {
+    const v = root && G && SUMI.Sim.visitor(G);
+    if (!v || (dlg && dlg.kind !== 'visit')) return;
+    const p = v.person, what = fmt(v.n) + ' ' + resName(v.good, v.n), then = yes => () => { if (early()) return; closeDlg(); tell(api.answerVisit(yes)); }, shape = v.ok + ':' + v.yes;
+    const hv = h('p', 'sm-dim'), row = v.ok ? [btn('sm-red', then(true), 'Give ' + what)] : v.yes ? [btn('sm-red', () => { if (!early()) closeDlg(); }, 'I’m working on it')] : [btn('sm-red', then(true), 'Yes, I’ll get it')];
+    row.push(btn('sm-line', then(false), v.yes ? 'I can’t after all' : 'Not today'));
+    openDlg({ kind: 'visit', label: p.name + ' asks for ' + what, nodes: [
+      h('div', 'sm-head', walker(p.kind, 76), h('div', '', h('h2', '', p.name), h('div', 'sm-dim', p.role)), closeBtn(closeDlg)),
+      h('p', 'sm-ask', '“' + v.says + '”'), h('p', '', 'Pays ', amounts(v.reward, '+')), hv, h('div', 'sm-row', ...row)],
+      update() {
+        const n = SUMI.Sim.visitor(G);
+        if (!n || n.id !== v.id) { closeDlg(); return; }
+        if (n.ok + ':' + n.yes !== shape) { visitor(); return; }
+        const m = maker(v.good); txt(hv, 'You have ' + fmt(have(G, v.good)) + ' ' + resName(v.good, 2) + '.' + (v.ok ? '' : (m ? ' Make more at: ' + m + '.' : '') + (v.yes ? '' : ' If you say yes, they wait for as long as it takes.')));
+      } });
   }
   function plot(p, inf) {
     if (!root || !inf || inf.owned) return;
@@ -561,7 +610,14 @@ window.SUMI = window.SUMI || {};
       h('div', 'sm-stack',
         sw('Sound', () => !muted, () => { const r = api.toggleMute(); muted = typeof r === 'boolean' ? r : !muted; }),
         sw('ASCII view', () => ascii, () => { const r = api.toggleAscii(); ascii = typeof r === 'boolean' ? r : !ascii; }),
-        btn('sm-line', help, 'How to play'), again, sure)] });
+        btn('sm-line', help, 'How to play'),
+        btn('sm-line', () => { closeDlg(); setPanel(null); api.replayIntro(); }, 'Hear Genbei’s story again'),
+        support(), again, sure)] });
+  }
+  /* a plain link to the maker's page; nothing in the game depends on it */
+  function support() {
+    const a = h('a', 'sm-b sm-line sm-support', h('b', '', 'Support me'), h('span', 'sm-dim', 'Buy me a coffee. It changes nothing in the game.'));
+    a.href = 'https://buymeacoffee.com/lunaequinx'; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
   }
   function help() {
     const li = (i, t, s) => h('li', '', icon(i), h('span', '', h('b', '', t), h('span', '', s)));
@@ -573,6 +629,7 @@ window.SUMI = window.SUMI || {};
         li('rice', 'Make goods', 'Residents staff workshops. Tap one to start, wait, then tap to collect.'),
         li('cloth', 'Run shops', 'Shops turn goods into larger sums of coins.'),
         li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
+        li('pop', 'Meet travellers', 'Someone with a “!” over their head wants to ask for something. Saying no costs nothing.'),
         li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more.'),
         li('ink', 'Spend ink with care', 'Ink finishes a timer at once. It is only ever earned by playing.')),
       okBtn('Got it')] });
@@ -634,8 +691,8 @@ window.SUMI = window.SUMI || {};
     E.items.addEventListener('wheel', e => { if (!e.deltaX && E.items.scrollWidth > E.items.clientWidth) { E.items.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
     E.drawer = h('section', 'sm-panel sm-drawer', tabs, E.items); attr(E.drawer, 'aria-label', 'Build');
 
-    E.qlist = h('ul', 'sm-qlist'); E.qnone = h('p', 'sm-dim sm-body', 'No quests right now. Raise your level and someone will come by.');
-    E.qpanel = h('section', 'sm-panel sm-qpanel', h('div', 'sm-head', h('h2', '', 'Quests ', kanji('頼み事')), closeBtn(() => setPanel(null))), E.qlist, E.qnone);
+    E.qlist = h('ul', 'sm-qlist'); E.qnone = h('p', 'sm-dim sm-body'); E.visit = h('div', 'sm-q sm-visit'); E.visit.hidden = true; vKey = '';
+    E.qpanel = h('section', 'sm-panel sm-qpanel', h('div', 'sm-head', h('h2', '', 'Quests ', kanji('頼み事')), closeBtn(() => setPanel(null))), E.visit, E.qlist, E.qnone);
     attr(E.qpanel, 'aria-label', 'Quests'); E.qpanel.tabIndex = -1;
     E.card = h('section', 'sm-panel sm-card');
     E.panels = h('div', 'sm-panels', E.drawer, E.qpanel, E.card);
@@ -646,8 +703,9 @@ window.SUMI = window.SUMI || {};
     E.dlg = h('div', 'sm-back', E.dlgBox); E.dlg.hidden = true;
     E.dlg.addEventListener('click', e => { if (e.target === E.dlg && !early()) closeDlg(); });
 
+    E.festT = h('span'); E.fest = h('div', 'sm-fest', kanji('祭'), E.festT); E.fest.hidden = true;
     E.toast = h('div', 'sm-toast'); E.toast.setAttribute('role', 'status');
-    root.append(E.top, E.side, E.bottom, E.panels, E.dlg, E.toast);
+    root.append(E.top, E.side, E.fest, E.bottom, E.panels, E.dlg, E.toast);
   }
 
   // Capture phase, so one Escape closes one thing and the game never sees it.
@@ -661,7 +719,7 @@ window.SUMI = window.SUMI || {};
   }, true);
 
   function refresh() {
-    updateTop(); updateQuests();
+    updateTop(); updateQuests(); updateFest();
     if (panel === 'build') for (const c of cards) c.update();
     else if (panel === 'card') updateCard();
     if (dlg && dlg.update) dlg.update();
@@ -673,7 +731,7 @@ window.SUMI = window.SUMI || {};
   }
 
   SUMI.UI = {
-    init, update, toast, select, levelUp, setMode, offline, plot,
+    init, update, toast, select, levelUp, setMode, offline, plot, visitor, festival, hold,
     // extras beyond the contract, all optional to use
     selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); }
   };

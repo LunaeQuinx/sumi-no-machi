@@ -54,7 +54,11 @@ window.SUMI = window.SUMI || {};
     teahouse: l => [[-0.32, 0.19, 0.36], [0.49, -0.22, 0.36]].concat(l > 1 ? [[-0.76, 0.76, 0.44]] : []), kimono: l => [[-0.62, 0.78, 0.52], [0, 0.58, 0.32]].concat(l > 1 ? [[0.52, 0.78, 0.52], [0.38, 0.55, 1.02]] : []),
     market: l => [[0.78, -0.80, 0.42], [-0.85, 0.22, 0.42], [0.90, 0.67, 0.42]].concat(l > 2 ? [[-0.55, -0.35, 0.40]] : []), lantern: l => [[0, 0, l === 1 ? 0.57 : l === 2 ? 0.81 : 1.04]],
     woodyard: l => l > 1 ? [[0.12, -0.10, 0.35]] : [], teafield: l => l > 1 ? [[0.56, -0.34, l > 2 ? 0.34 : 0.18]] : [], well: l => l > 2 ? [[-0.36, 0.30, 0.50]] : [], pond: l => l > 2 ? [[-0.72, 0.66, 0.44]] : [], garden: l => l > 1 ? [[0.60, -0.60, 0.50]] : [],
-    torii: l => l > 1 ? [[-0.84, 0.34, 0.40], [0.84, 0.34, 0.40]] : [], shrine: l => [[-0.62, 1.12, 0.57], [0.62, 1.12, 0.57], [0, 0.18, 0.50]], pagoda: l => [[0.70, 0, 0.55], [0, 0.70, 0.55]].concat(l > 1 ? [[-0.66, 1.28, 0.54], [0.66, 1.28, 0.54]] : [])
+    torii: l => l > 1 ? [[-0.84, 0.34, 0.40], [0.84, 0.34, 0.40]] : [], shrine: l => [[-0.62, 1.12, 0.57], [0.62, 1.12, 0.57], [0, 0.18, 0.50]], pagoda: l => [[0.70, 0, 0.55], [0, 0.70, 0.55]].concat(l > 1 ? [[-0.66, 1.28, 0.54], [0.66, 1.28, 0.54]] : []),
+    bathhouse: l => [[0.44, 0.80, 0.46], [-0.57, 0.48, 0.46], [0.62, 0, 0.52]].concat(l > 1 ? [[-0.44, 0.80, 0.46], [0.76, 0.76, 0.42]] : [], l > 2 ? [[-0.40, 0.46, 0.96], [0.40, 0.46, 0.96], [0.80, -0.18, 0.96]] : []),
+    brewery: l => [[-0.10, 0.30, 0.58], [-0.44, 0.24, 0.45], [1.32, -0.34, 0.40], [1.32, 0.40, 0.40]].concat(l > 2 ? [[-0.80, 0.30, 0.58], [0.40, 1.20, 0.50], [-0.76, 0.12, 1.08], [0.08, 0.12, 1.08]] : []),
+    theatre: l => (l > 1 ? [-1.0, -0.6, -0.2, 0.2, 0.6, 1.0] : [-0.9, -0.3, 0.3, 0.9]).map(x => [x, 0.86, 0.50]).concat([[1.14, -0.70, 0.72], [1.14, 0.02, 0.72], [0, 0.54, l > 2 ? 2.12 : l > 1 ? 1.78 : 1.62]]),
+    castle: l => [[-0.50, 1.24, 0.53], [0.50, 1.24, 0.53]].concat(...Array.from({ length: l + 1 }, (_, i) => { const z = 0.44 + 0.08 * l + 0.245 + 0.62 * i, w = 0.70 - 0.115 * i, d = 0.60 - 0.115 * i; return [[-0.23, d, z], [0.23, d, z], [w, 0, z]]; }))
   };
   const lampMemo = {};
   Art.lamps = function (type, lvl) {
@@ -129,5 +133,53 @@ window.SUMI = window.SUMI || {};
     } else if (kind === 3) { c.fillStyle = 'rgba(22,19,18,.95)'; c.beginPath(); c.ellipse(-0.2, -17.6, 0.8, 0.9, 0, 0, 7); c.fill(); }   // a child with a topknot
     else { c.strokeStyle = 'rgba(70,54,40,.95)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(3.6, -10.4); c.lineTo(4 + sw * 0.5, bob); c.stroke(); }   // an old man and his stick
     c.restore();
+  };
+
+  /* ---------- the small red sign over a traveller's head: '!' asks, '…' waits ---------- */
+  Art.drawMark = function (c, x, y, sign, t) {
+    y += Math.sin((t || 0) * 3.2) * 1.8; c.save(); c.lineJoin = 'round';
+    c.fillStyle = 'rgba(28,24,22,.22)'; c.beginPath(); c.ellipse(x + 1, y - 11, 10.6, 10.6, 0, 0, 7); c.fill();
+    c.fillStyle = '#f7f1e3'; c.strokeStyle = '#1f1a16'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y - 13, 10, 0.5, 2.64); c.lineTo(x, y + 2); c.closePath(); c.fill(); c.stroke(); c.beginPath(); c.arc(x, y - 13, 10, 2.5, 0.64); c.fill(); c.stroke();
+    c.fillStyle = '#a2321f';
+    if (sign === '!') { c.beginPath(); c.moveTo(x - 1.9, y - 20.4); c.quadraticCurveTo(x, y - 21.6, x + 2.1, y - 20.2); c.lineTo(x + 0.8, y - 11.4); c.lineTo(x - 0.6, y - 11.4); c.closePath(); c.fill(); c.beginPath(); c.arc(x + 0.1, y - 7.8, 1.6, 0, 7); c.fill(); }
+    else for (const k of [-4, 0, 4]) { c.beginPath(); c.arc(x + k, y - 13, 1.4, 0, 7); c.fill(); }
+    c.restore();
+  };
+
+  /* ---------- the lantern festival ---------- */
+  const SAG = 6, HIGH = 31, along = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] - 11 - HIGH + (b[1] - a[1]) * k + Math.sin(k * Math.PI) * SAG];
+  /* a pole at the corner of road tile a, and a string of paper lanterns to the next tile b (or none) */
+  Art.garland = function (c, a, b, k, seed, t) {
+    c.save(); c.globalAlpha *= k; c.lineCap = 'round'; c.strokeStyle = 'rgba(52,40,32,.95)'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(a[0], a[1] - 10); c.lineTo(a[0], a[1] - 12 - HIGH); c.stroke();
+    if (b) {
+      c.lineWidth = 0.5; c.beginPath(); for (let i = 0; i <= 8; i++) c.lineTo(...along(a, b, i / 8)); c.stroke();
+      for (let i = 0; i < 2; i++) { const p = along(a, b, 0.3 + i * 0.4), sw = Math.sin(t * 1.7 + seed + i * 2) * 0.5; c.fillStyle = (seed + i) % 2 ? '#c2452e' : '#f3dfae'; c.strokeStyle = 'rgba(40,26,20,.8)'; c.lineWidth = 0.4; c.beginPath(); c.ellipse(p[0] + sw, p[1] + 4.4, 2.7, 3.5, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#2a211c'; c.fillRect(p[0] + sw - 1.3, p[1] + 0.5, 2.6, 0.9); c.fillRect(p[0] + sw - 1.3, p[1] + 7.4, 2.6, 0.9); }
+    }
+    c.restore();
+  };
+  Art.garlandGlow = function (c, a, b, k) { for (let i = 0; i < 2; i++) { const p = along(a, b, 0.3 + i * 0.4); Art.glow(c, p[0], p[1] + 4, 12, 0.55 * k); } };
+  /* paper lanterns let go into the sky; box is the part of the world on screen */
+  Art.skyLanterns = function (c, x0, y0, x1, y1, t, k) {
+    const n = 22; c.save();
+    for (let i = 0; i < n; i++) {
+      const life = 24 + hs(i, 3) * 14, q = (t / life + hs(i, 7)) % 1, s = (0.65 + hs(i, 11) * 0.7) * (x1 - x0 > 900 ? 1.25 : 1), x = x0 + (x1 - x0) * ((hs(i, Math.floor(t / life + hs(i, 7)) + 20) + q * 0.10) % 1) + Math.sin(t * 0.5 + i) * 6, y = y1 - (y1 - y0) * (0.12 + q * 0.95), a = k * clamp(q * 6, 0, 1) * clamp((1 - q) * 4, 0, 1);
+      if (a <= 0.01) continue; Art.glow(c, x, y, 26 * s, 0.55 * a); c.globalAlpha = a; const g = c.createLinearGradient(0, y - 8 * s, 0, y + 8 * s); g.addColorStop(0, '#d98a3e'); g.addColorStop(1, '#ffe3a0'); c.fillStyle = g;
+      c.beginPath(); c.moveTo(x - 4.6 * s, y - 7 * s); c.quadraticCurveTo(x, y - 9.6 * s, x + 4.6 * s, y - 7 * s); c.lineTo(x + 3.5 * s, y + 6 * s); c.quadraticCurveTo(x, y + 7.2 * s, x - 3.5 * s, y + 6 * s); c.closePath(); c.fill(); c.strokeStyle = 'rgba(90,40,20,.45)'; c.lineWidth = 0.6; c.stroke(); c.globalAlpha = 1;
+    }
+    c.restore();
+  };
+
+  /* ---------- the washed-out town of the opening: k = 0 all pale, 1 all painted ---------- */
+  let veil = null;
+  Art.veil = function (c, W, H, cx, cy, k) {
+    const w = Math.max(1, Math.round(W / 3)), h = Math.max(1, Math.round(H / 3)); if (!veil) veil = canvas(w, h); if (veil.width !== w || veil.height !== h) { veil.width = w; veil.height = h; }
+    const v = veil.getContext('2d'); v.globalCompositeOperation = 'source-over'; v.clearRect(0, 0, w, h); v.fillStyle = '#ebe6da'; v.fillRect(0, 0, w, h);
+    if (k > 0) {
+      const far = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) / 3 * 1.35, R = far * k; cx /= 3; cy /= 3;
+      const spots = [[0, 0, 1]]; for (let i = 0; i < 11; i++) { const a = i * 0.571, q = 0.50 + hs(i, 91) * 0.32; spots.push([Math.cos(a) * R * q, Math.sin(a) * R * q * 0.8, 0.36 + hs(i, 57) * 0.26]); }
+      const blobs = (r, soft, col) => { for (const s of spots) { const x = cx + s[0], y = cy + s[1], q = Math.max(1, s[2] * r), g = v.createRadialGradient(x, y, q * soft, x, y, q); g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(1, `rgba(${col},0)`); v.fillStyle = g; v.beginPath(); v.arc(x, y, q, 0, 7); v.fill(); } };
+      v.globalCompositeOperation = 'source-atop'; v.globalAlpha = 0.30; blobs(R * 1.06, 0.93, '58,50,42'); v.globalAlpha = 1; v.globalCompositeOperation = 'destination-out'; blobs(R, 0.86, '0,0,0');   // a stained rim, then clear paper inside it
+    }
+    c.save(); c.imageSmoothingEnabled = true; c.globalCompositeOperation = 'saturation'; c.drawImage(veil, 0, 0, W, H); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 0.56; c.drawImage(veil, 0, 0, W, H); c.restore();
   };
 })();

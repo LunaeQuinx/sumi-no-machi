@@ -143,6 +143,7 @@ window.SUMI = window.SUMI || {};
   }
   function outputOf(g, b) {
     var lv = lvOf(b, b.held || b.lvl), pct = charmPct(g, b), out = {};
+    if (festive(g) && defOf(b.type).cat === 'home') pct += D().FESTIVAL.homePct;
     for (var k in lv.out) if (own(lv.out, k)) out[k] = k === 'coins' ? Math.round(lv.out[k] * (100 + pct) / 100) : lv.out[k];
     return out;
   }
@@ -169,6 +170,10 @@ window.SUMI = window.SUMI || {};
     g.now = now;
     if (shift < 0) { // the device clock went back: keep every remaining time as it was
       g.buildings.forEach(function (b) { b.t0 += shift; b.t1 += shift; });
+      if (g.visit) g.visit.t1 += shift;
+      if (g.fest) { g.fest.t0 += shift; g.fest.t1 += shift; }
+      if (g.visitAt != null) g.visitAt += shift;
+      if (g.festAt != null) g.festAt += shift;
       return;
     }
     g.buildings.forEach(function (b) {
@@ -253,6 +258,87 @@ window.SUMI = window.SUMI || {};
     });
   }
 
+  // ---------- travellers and the lantern festival ----------
+  // Both only ever begin at the moment of a tick, so a long absence never piles them up: one is waiting on return.
+  function roll(g) { g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0; return g.seed / 4294967296; }
+  function festive(g) { return !!g.fest && g.now < g.fest.t1; }
+  function canAsk(g, k) {
+    var a = D().VISITS.ask[k];
+    return own(g.goods, k) && g.buildings.some(function (b) { return b.type === a.from && finished(b); });
+  }
+  function arrive(g) {
+    var V = D().VISITS, goods = Object.keys(V.ask).filter(function (k) { return canAsk(g, k); });
+    if (!goods.length || !Object.keys(g.roads).length) return false;
+    var k = goods[Math.floor(roll(g) * goods.length)], a = V.ask[k], who = Math.floor(roll(g) * V.people.length);
+    if (V.people[who].id === g.lastGuest) who = (who + 1) % V.people.length;
+    var n = Math.max(1, Math.round((a.base + a.perLevel * g.level) * (0.8 + 0.4 * roll(g))));
+    g.visits++;
+    g.visit = { id: g.visits, who: V.people[who].id, good: k, n: n, t1: g.now + V.staySec * 1000, reward: { coins: Math.round(n * a.value * V.pay / 5) * 5, xp: 6 + 3 * g.level } };
+    if (g.visits % V.inkEvery === 0) g.visit.reward.ink = 1;
+    g.lastGuest = g.visit.who;
+    return true;
+  }
+  function farewell(g) {
+    var V = D().VISITS;
+    g.visit = null;
+    g.visitAt = g.now + Math.round((V.gapSec[0] + (V.gapSec[1] - V.gapSec[0]) * roll(g)) * 1000);
+  }
+  function wander(g) {
+    var V = D().VISITS, F = D().FESTIVAL;
+    if (V && g.level >= V.unlock) {
+      if (g.visitAt == null) g.visitAt = g.now + V.firstSec * 1000;
+      if (g.visit && !g.visit.yes && g.now >= g.visit.t1) { emit(g, { type: 'visit', state: 'left', visit: g.visit }); farewell(g); }
+      if (!g.visit && g.now >= g.visitAt && arrive(g)) emit(g, { type: 'visit', state: 'come', visit: g.visit });
+    }
+    if (F && g.level >= F.unlock) {
+      if (g.festAt == null) g.festAt = g.now + F.firstSec * 1000;
+      if (g.fest && g.now >= g.fest.t1) { g.fest = null; g.festAt = g.now + F.everySec * 1000; emit(g, { type: 'festival', state: 'end' }); }
+      if (!g.fest && g.now >= g.festAt) { g.fest = { t0: g.now, t1: g.now + F.lastSec * 1000 }; emit(g, { type: 'festival', state: 'start' }); }
+    }
+  }
+  function visitor(g) {
+    var v = g.visit, V = D().VISITS;
+    if (!v || !V) return null;
+    var p = V.people.filter(function (k) { return k.id === v.who; })[0];
+    return { id: v.id, person: p, good: v.good, n: v.n, have: Math.min(v.n, have(g, v.good)), ok: have(g, v.good) >= v.n, yes: !!v.yes, reward: v.reward,
+      says: p[v.good].replace('{n}', v.n) };
+  }
+  // yes: hand it over when there is enough, otherwise promise it. A promise keeps the traveller waiting for as long as it takes.
+  function answer(g, yes, now) {
+    tick(g, now);
+    var v = g.visit, cost = {};
+    if (!v) return fail('They have already gone on their way.');
+    if (!yes) { emit(g, { type: 'visit', state: 'left', visit: v }); farewell(g); return { ok: true, why: '', kind: 'no' }; }
+    cost[v.good] = v.n;
+    if (shortOf(g, cost)) {
+      if (v.yes) return fail(shortOf(g, cost));
+      v.yes = 1;
+      return { ok: true, why: '', kind: 'promise' };
+    }
+    pay(g, cost);
+    grant(g, v.reward);
+    emit(g, { type: 'visit', state: 'thanks', visit: v });
+    farewell(g);
+    addXp(g, v.reward.xp);
+    refreshQuests(g);
+    return { ok: true, why: '', kind: 'give', reward: v.reward };
+  }
+  function loadWander(g, s) {
+    var V = D().VISITS, F = D().FESTIVAL, v = s.visit, far = function (t, sec) { return isNum(t) ? Math.round(clamp(t, -MAX_TIME, g.now + sec * 1000)) : null; };
+    g.seed = isInt(s.seed) && s.seed >= 0 && s.seed < 4294967296 ? s.seed : Math.abs(g.now) % 4294967296;
+    g.visits = count(s.visits, 0); g.visit = null; g.fest = null;
+    g.lastGuest = typeof s.lastGuest === 'string' ? s.lastGuest : '';
+    g.visitAt = V ? far(s.visitAt, Math.max(V.firstSec, V.gapSec[1])) : null;
+    g.festAt = F ? far(s.festAt, Math.max(F.firstSec, F.everySec)) : null;
+    if (V && isObj(v) && typeof v.good === 'string' && own(V.ask, v.good) && own(g.goods, v.good) && V.people.some(function (p) { return p.id === v.who; }) && isInt(v.n) && v.n > 0 && v.n < 1e4) {
+      var r = isObj(v.reward) ? v.reward : {};
+      g.visit = { id: count(v.id, g.visits), who: v.who, good: v.good, n: v.n, t1: far(v.t1, V.staySec) || g.now, reward: { coins: Math.min(count(r.coins, 0), 1e6), xp: Math.min(count(r.xp, 0), 1e4) } };
+      if (r.ink) g.visit.reward.ink = 1;
+      if (v.yes) g.visit.yes = 1;
+    }
+    if (F && isObj(s.fest) && isNum(s.fest.t1)) { var t1 = far(s.fest.t1, F.lastSec); g.fest = { t0: t1 - F.lastSec * 1000, t1: t1 }; }
+  }
+
   // ---------- saves ----------
   function count(v, dflt) { return isNum(v) ? clamp(Math.floor(v), 0, BIG) : dflt; }
 
@@ -310,6 +396,7 @@ window.SUMI = window.SUMI || {};
       if (a.told) e.told = 1;
       g.quests.active.push(e);
     }
+    loadWander(g, s);
     return g;
   }
 
@@ -362,10 +449,11 @@ window.SUMI = window.SUMI || {};
   function serialize(g) {
     return JSON.parse(JSON.stringify({
       v: 2, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
-      plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats
+      plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats,
+      seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt
     }));
   }
-  function tick(g, now) { advance(g, now); refreshQuests(g); }
+  function tick(g, now) { advance(g, now); refreshQuests(g); wander(g); }
 
   // ---------- building ----------
   function canPlace(g, type, x, y, ignoreId) {
@@ -552,6 +640,15 @@ window.SUMI = window.SUMI || {};
     refreshQuests(g);
     return { ok: true, why: '', reward: r };
   }
+  // The level that brings the next request, or 0 when every quest is done. Only asked when none is active.
+  function nextQuestLevel(g) {
+    var best = 0;
+    D().QUESTS.forEach(function (q) {
+      if (g.quests.done.indexOf(q.id) >= 0 || (q.after && g.quests.done.indexOf(q.after) < 0)) return;
+      if (!best || (q.unlock || 1) < best) best = q.unlock || 1;
+    });
+    return best;
+  }
   function info(g) {
     var T = D().LEVEL_XP, top = g.level >= T.length, lo = T[g.level - 1], need = top ? 0 : T[g.level] - lo;
     return {
@@ -574,6 +671,6 @@ window.SUMI = window.SUMI || {};
   window.SUMI.Sim = {
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
-    claimQuest: claimQuest, info: info, buildingInfo: buildingInfo, questInfo: questInfo, at: at, drain: drain
+    claimQuest: claimQuest, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
   };
 })();

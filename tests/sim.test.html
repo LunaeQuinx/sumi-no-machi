@@ -204,6 +204,7 @@
       ok(isFinite(b.t0) && isFinite(b.t1) && b.t1 >= b.t0, 'timer'); ok(/^(building|upgrading|idle|busy|ready)$/.test(b.state), 'state');
       for (var i = 0; i < d.w; i++) for (var j = 0; j < d.h; j++) { var t = (b.x + i) + ',' + (b.y + j); ok(!used[t] && !g.roads[t], 'overlap ' + t); used[t] = 1; ok(g.plots.indexOf(Math.floor((b.x + i) / 6) + 4 * Math.floor((b.y + j) / 6)) >= 0, 'unowned'); }
     });
+    if (g.visit) { var vis = S.visitor(g); ok(vis && vis.n > 0 && vis.reward.coins >= 0 && vis.says, 'visit'); }
     ok(homes > 0, 'home'); ok(g.quests.active.length <= 3, 'quests');
     var all = g.quests.done.concat(g.quests.active.map(function (q) { return q.id; })); ok(all.every(function (q, i) { return all.indexOf(q) === i; }), 'quest twice');
     S.info(g); g.buildings.forEach(function (b) { S.buildingInfo(g, b, g.now); });
@@ -224,6 +225,34 @@
     eq(g.buildings.map(function (b) { return [b.type, b.lvl, b.state]; }), [['hut', 2, 'busy'], ['hut', 1, 'busy'], ['pine', 1, 'idle']]); eq(g.buildings[1].t1, T + 20 * s); eq(g.quests.done, ['q2']); ok(S.questInfo(g, 'q1').have === 0);
   });
 
+  // ---- travellers and the festival
+  function road() {                                        // the fixture with travellers and a festival switched on
+    var d = SUMI.DATA = fixture();
+    d.VISITS = { unlock: 1, firstSec: 10, gapSec: [20, 20], staySec: 30, pay: 1, inkEvery: 2, ask: { rice: { from: 'paddy', base: 3, perLevel: 0, value: 10 } },
+      people: [{ id: 'a', name: 'A', rice: 'Give {n}.', thanks: 't' }, { id: 'b', name: 'B', rice: 'I need {n}.', thanks: 't' }] };
+    d.FESTIVAL = { unlock: 1, firstSec: 1000, everySec: 500, lastSec: 60, homePct: 50 };
+    var g = S.create(null, T); add(g, 'paddy', 8, 8, T); S.tick(g, T + 10 * s); S.drain(g); return g;
+  }
+  test('a traveller comes only when the town can make what they ask for, and leaves if ignored', function () {
+    var g = road(), v = S.visitor(g); ok(v, 'nobody came'); eq([v.good, v.ok, v.yes], ['rice', false, false]); ok(v.n >= 2 && v.n <= 4); ok(v.says.indexOf(String(v.n)) > 0 && v.says.indexOf('{') < 0, v.says);
+    var c = [g.coins, g.goods.rice, g.xp]; S.tick(g, T + 39 * s); ok(S.visitor(g)); S.tick(g, T + 40 * s); eq(S.visitor(g), null); eq([g.coins, g.goods.rice, g.xp], c, 'ignoring costs nothing');
+    S.tick(g, T + 60 * s); ok(S.visitor(g)); ok(S.visitor(g).person.id !== v.person.id, 'someone else this time');
+    var h = game(); S.tick(h, T + 1e8); eq(S.visitor(h), null); no(S.answer(h, true, T + 1e8));
+  });
+  test('promise, wait as long as it takes, hand over once', function () {
+    var g = road(), v = S.visitor(g); eq(S.answer(g, true, T + 11 * s).kind, 'promise'); no(S.answer(g, true, T + 12 * s)); S.tick(g, T + 1e7); eq(S.visitor(g).id, v.id); eq(S.visitor(g).yes, true);
+    g = S.create(S.serialize(g), T + 2e7); eq(S.visitor(g).id, v.id); g.goods.rice = 9; var c = g.coins, r = S.answer(g, true, T + 2e7); eq([r.kind, g.goods.rice, g.coins], ['give', 9 - v.n, c + v.reward.coins]);
+    no(S.answer(g, true, T + 2e7)); S.tick(g, T + 2e7 + 20 * s); eq(S.answer(g, false, T + 2e7 + 20 * s).kind, 'no'); eq(S.visitor(g), null);
+  });
+  test('festival: homes pay more while it lasts, then it ends and comes round again', function () {
+    var g = road(), h = g.buildings[0]; S.tick(g, T + 999 * s); ok(!S.festive(g)); eq(S.buildingInfo(g, h, g.now).outNow, { coins: 100 }); S.tick(g, T + 1010 * s); ok(S.festive(g)); eq(S.act(g, h.id, T + 1011 * s).gain, { coins: 150 });
+    eq(S.drain(g).filter(function (e) { return e.type === 'festival'; }).map(function (e) { return e.state; }), ['start']); g = S.create(S.serialize(g), T + 1012 * s); ok(S.festive(g), 'kept in the save');
+    S.tick(g, T + 1070 * s); ok(!S.festive(g)); S.tick(g, T + 1569 * s); ok(!S.festive(g)); S.tick(g, T + 1570 * s); ok(S.festive(g)); S.tick(g, T - 1e9); ok(S.festive(g)); eq(g.fest.t1 - g.now, 60 * s, 'clock going back');
+  });
+  test('next quest level', function () {
+    var g = game(); g.quests.done = ['q1', 'q2', 'q3', 'q4', 'q5']; eq(S.nextQuestLevel(g), 3); g.quests.done.push('q6'); eq(S.nextQuestLevel(g), 0); g.quests.done = ['q2', 'q3', 'q5', 'q6']; eq(S.nextQuestLevel(g), 1);
+  });
+
   // ---- random play and random damage
   function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
   function play(steps, seed) {
@@ -240,7 +269,7 @@
         case 3: r = S.move(g, b.id, x, y); break;
         case 4: r = R() < 0.3 ? S.remove(g, b.id) : S.upgrade(g, b.id, now); break;
         case 5: r = S.skip(g, b.id, now); break;
-        case 6: r = S.buyPlot(g, int(17)); break;
+        case 6: r = R() < 0.4 ? S.answer(g, R() < 0.7, now) : S.buyPlot(g, int(17)); break;
         case 7: var q = g.quests.active[int(3)]; r = S.claimQuest(g, q ? q.id : 'none', now); break;
         case 8: g = S.create(JSON.parse(before), now); eq(snap(g), before, 'reload'); continue;
         default: r = S.act(g, b.id, now);
@@ -261,6 +290,7 @@
     }
   }
   test('random play, 5 towns x 3000 steps', function () { SUMI.DATA = fixture(); for (var i = 1; i <= 5; i++) play(3000, i); });
+  test('random play and damage with travellers', function () { road(); for (var i = 1; i <= 3; i++) play(3000, 40 + i); damage(51); });
   test('random damage, 1200 saves', function () { SUMI.DATA = fixture(); damage(11); damage(12); damage(13); });
 
   // ---- the real economy, when data.js is there
@@ -278,6 +308,12 @@
     });
     test('real data: random play, 5 towns x 2000 steps', function () { SUMI.DATA = REAL; for (var i = 1; i <= 5; i++) play(2000, 20 + i); });
     test('real data: random damage, 400 saves', function () { SUMI.DATA = REAL; damage(31); });
+    test('real data: every traveller can ask for every good, every new building opens in turn', function () {
+      SUMI.DATA = REAL; var V = REAL.VISITS; V.people.forEach(function (p) { ok(p.name && p.role && p.thanks && p.kind >= 0 && p.kind < 5, p.id); Object.keys(V.ask).forEach(function (k) { ok(p[k] && p[k].split('{n}').length === 2, p.id + ' ' + k); ok(REAL.BUILDINGS[V.ask[k].from].levels[0].out[k], k); }); });
+      var top = REAL.LEVEL_XP.length; Object.keys(REAL.BUILDINGS).forEach(function (id) { ok(REAL.BUILDINGS[id].unlock <= top, id); }); REAL.QUESTS.forEach(function (q) { var a = REAL.QUESTS.filter(function (k) { return k.id === q.after; })[0]; ok(q.unlock <= top && (!a || a.unlock <= q.unlock || a.unlock - q.unlock < 2), q.id); });
+      var most = 0, land = 0; Object.keys(REAL.BUILDINGS).forEach(function (id) { var d = REAL.BUILDINGS[id], l = d.levels[d.levels.length - 1]; most += (l.charm || 0) * (d.max || 1); land += d.w * d.h * (d.max || 1); });
+      REAL.QUESTS.forEach(function (q) { if (q.need.kind === 'charm') ok(q.need.n < most * 0.8, q.id + ' of ' + most); if (q.need.kind === 'plots') ok(q.need.n <= 16, q.id); });
+    });
     SUMI.DATA = REAL;
   }
   lines.push('TOTAL ' + pass + ' passed, ' + failN + ' failed');

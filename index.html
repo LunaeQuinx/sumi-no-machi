@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f2ecdf">
 <title>墨の町 — Sumi no Machi (ink edition)</title>
+<meta name="description" content="Paint a lost town back to life. Free to play.">
+<!-- What people see when the link is shared. og:image and og:url need the full web address:
+     once the game is online, put it in the two lines below and take them out of this comment.
+<meta property="og:url" content="https://ADDRESS/">
+<meta property="og:image" content="https://ADDRESS/link-picture.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+-->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sumi no Machi">
+<meta property="og:description" content="Paint a lost town back to life. Free to play.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="css/ui.css">
 <style>
   *{box-sizing:border-box}
@@ -22,11 +33,13 @@
 <script src="js/sim.js"></script>
 <script src="js/art.js"></script>
 <script src="js/ink-sprites.js"></script>
+<script src="js/genbei.js"></script>
 <script src="js/ink.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ascii.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/intro.js"></script>
 <script src="js/main.js"></script>
-<script>if (!window.SUMI || !SUMI.Art || !SUMI.Art.ready || !SUMI.UI) document.getElementById('fail').style.display = 'grid';</script>
+<script>if (!window.SUMI || !SUMI.Art || !SUMI.Art.ready || !SUMI.UI || !SUMI.Intro) document.getElementById('fail').style.display = 'grid';</script>
 </body>
 </html>

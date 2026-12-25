@@ -21,7 +21,7 @@
     plots: [5, 9],
     roads: [[8, 9], [8, 10], [8, 11], [8, 12], [8, 13]],
     buildings: [
-      { type: 'hut', x: 7, y: 10 },
+      { type: 'hut', x: 7, y: 10, state: 'ready' },   // so the very first tap already pays
       { type: 'hut', x: 9, y: 11 }
     ]
   };
@@ -160,6 +160,37 @@
       ]
     },
 
+    bathhouse: {
+      name: 'Bathhouse', kanji: '湯屋', cat: 'shop', w: 2, h: 2,
+      cost: { coins: 14000, wood: 60, cloth: 14 }, buildSec: 480, unlock: 13, xp: 260, max: 2, needsRoad: true,
+      desc: 'Wood heats the water, cloth makes the towels. Homes nearby like it.',
+      levels: [
+        { jobs: 12, in: { wood: 10, cloth: 3 }, out: { coins: 780 }, cycleSec: 240, cycleXp: 20, charm: 10, radius: 3, upCost: { coins: 30000, wood: 100, cloth: 24 }, upSec: 1000 },
+        { jobs: 12, in: { wood: 16, cloth: 5 }, out: { coins: 1400 }, cycleSec: 360, cycleXp: 30, charm: 14, radius: 3, upCost: { coins: 64000, wood: 160, cloth: 45 }, upSec: 1600 },
+        { jobs: 12, in: { wood: 26, cloth: 8 }, out: { coins: 2450 }, cycleSec: 520, cycleXp: 46, charm: 18, radius: 4 }
+      ]
+    },
+    brewery: {
+      name: 'Sake Brewery', kanji: '酒蔵', cat: 'shop', w: 3, h: 3,
+      cost: { coins: 20000, wood: 90, cloth: 15 }, buildSec: 600, unlock: 14, xp: 340, max: 2, needsRoad: true,
+      desc: 'Turns a lot of rice into a few very good barrels.',
+      levels: [
+        { jobs: 18, in: { rice: 26, wood: 6 }, out: { coins: 1250 }, cycleSec: 420, cycleXp: 32, upCost: { coins: 42000, wood: 150, cloth: 35 }, upSec: 1200 },
+        { jobs: 18, in: { rice: 42, wood: 10 }, out: { coins: 2250 }, cycleSec: 600, cycleXp: 48, upCost: { coins: 90000, wood: 240, cloth: 70 }, upSec: 1700 },
+        { jobs: 18, in: { rice: 68, wood: 16 }, out: { coins: 3900 }, cycleSec: 840, cycleXp: 72 }
+      ]
+    },
+    theatre: {
+      name: 'Theatre', kanji: '芝居小屋', cat: 'shop', w: 3, h: 3,
+      cost: { coins: 45000, wood: 140, cloth: 50 }, buildSec: 900, unlock: 16, xp: 600, max: 1, needsRoad: true,
+      desc: 'Costumes, tea and a drum on the roof. The whole street hears it.',
+      levels: [
+        { jobs: 24, in: { tea: 14, cloth: 8 }, out: { coins: 2100 }, cycleSec: 480, cycleXp: 44, charm: 20, radius: 5, upCost: { coins: 85000, wood: 220, cloth: 90 }, upSec: 1500 },
+        { jobs: 24, in: { tea: 22, cloth: 13 }, out: { coins: 3700 }, cycleSec: 660, cycleXp: 66, charm: 28, radius: 5, upCost: { coins: 170000, wood: 340, cloth: 150 }, upSec: 1800 },
+        { jobs: 24, in: { tea: 34, cloth: 20 }, out: { coins: 6300 }, cycleSec: 900, cycleXp: 96, charm: 36, radius: 6 }
+      ]
+    },
+
     /* ---------- decorations: charm for nearby homes ---------- */
     pine: {
       name: 'Pine', kanji: '松', cat: 'deco', w: 1, h: 1,
@@ -240,6 +271,16 @@
         { charm: 40, radius: 6, out: { ink: 3 }, cycleSec: 1500, cycleXp: 20, upCost: { coins: 70000, wood: 160, cloth: 60 }, upSec: 1500 },
         { charm: 55, radius: 7, out: { ink: 4 }, cycleSec: 1500, cycleXp: 26, upCost: { coins: 140000, wood: 260, cloth: 110 }, upSec: 1800 },
         { charm: 75, radius: 8, out: { ink: 6 }, cycleSec: 1500, cycleXp: 34 }
+      ]
+    },
+    castle: {
+      name: 'Small Castle', kanji: '城', cat: 'landmark', w: 3, h: 3,
+      cost: { coins: 120000, wood: 300, cloth: 120, ink: 10 }, buildSec: 1500, unlock: 18, xp: 1500, max: 1, needsRoad: true,
+      desc: 'White walls on a stone foot that no flood can climb.',
+      levels: [
+        { charm: 70, radius: 7, out: { ink: 5 }, cycleSec: 1500, cycleXp: 40, upCost: { coins: 200000, wood: 400, cloth: 160 }, upSec: 1800 },
+        { charm: 90, radius: 8, out: { ink: 7 }, cycleSec: 1500, cycleXp: 52, upCost: { coins: 340000, wood: 600, cloth: 240 }, upSec: 1800 },
+        { charm: 120, radius: 9, out: { ink: 9 }, cycleSec: 1500, cycleXp: 68 }
       ]
     }
   };
@@ -376,8 +417,70 @@
       'It stands! I may sit down for a minute.'),
     q('a_pagoda', 'keeper', 12, 'a_manor', { kind: 'build', target: 'pagoda', n: 1 }, { coins: 5000, ink: 8, xp: 900 },
       'The Last Lamp', 'One lamp is still unlit, at the top of the pagoda. Help me build it.',
-      'You can see it from the pass. Everyone can find us now.')
+      'You can see it from the pass. Everyone can find us now.'),
+    q('b_bath', 'teamaster', 13, 'b_market', { kind: 'build', target: 'bathhouse', n: 1 }, { coins: 3500, ink: 3, xp: 700 },
+      'Hot Water', 'Everyone here smells of river mud, me included. Build a bathhouse.',
+      'I stayed in until my fingers wrinkled. No regrets.'),
+    q('c_charm2', 'monk', 13, 'c_shrine', { kind: 'charm', n: 450 }, { coins: 3500, ink: 4, xp: 900 },
+      'A Town Worth the Walk', 'Pilgrims choose the pretty road. Fill the town until it has 450 charm.',
+      'Two of them asked to stay. I said to ask you.'),
+    q('a_pop4', 'keeper', 13, 'a_pagoda', { kind: 'pop', n: 560 }, { coins: 4000, ink: 3, xp: 1000 },
+      'A Lamp for Everyone', 'One lamp for each person, that is my rule. Bring us to 560 residents.',
+      'It took me all evening to light them. Good evening, too.'),
+    q('b_sake', 'carpenter', 14, 'b_bath', { kind: 'build', target: 'brewery', n: 1 }, { coins: 5000, ink: 3, xp: 1100 },
+      'Barrels for Winter', 'I have made vats taller than I am. Now they need a brewery around them.',
+      'First barrel is open. It is only polite to finish it.'),
+    q('a_land', 'keeper', 14, 'a_pop4', { kind: 'plots', n: 13 }, { coins: 6000, ink: 3, xp: 1200 },
+      'As Far as the Lamp Shines', 'From the pagoda I can see good ground going to waste. Grow to 13 plots.',
+      'My round takes two pairs of sandals now.'),
+    q('c_tea', 'teamaster', 14, 'c_charm2', { kind: 'collect', target: 'tea', n: 250 }, { coins: 5000, ink: 3, xp: 1100 },
+      'Tea for the Pilgrims', 'They arrive thirsty and they arrive in crowds. Collect 250 tea.',
+      'Not a dry cup in the house.'),
+    q('a_wood2', 'carpenter', 15, 'a_land', { kind: 'collect', target: 'wood', n: 300 }, { coins: 8000, ink: 4, xp: 1400 },
+      'Nothing Half Done', 'I keep a list of roofs that could be better. Collect 300 wood and I will see to them.',
+      'The list is empty. I have started another.'),
+    q('b_stage', 'child', 16, 'b_sake', { kind: 'build', target: 'theatre', n: 1 }, { coins: 9000, ink: 5, xp: 1700 },
+      'The Drum on the Roof', 'Players are camped by the bridge and they have a real drum! Build a theatre!',
+      'I saw it four times. The fox did it.'),
+    q('c_cloth', 'teamaster', 16, 'c_tea', { kind: 'collect', target: 'cloth', n: 200 }, { coins: 9000, ink: 4, xp: 1600 },
+      'Forty Costumes', 'My sister said yes before she counted. Collect 200 cloth for the players.',
+      'She is asleep at the loom. Do not wake her.'),
+    q('a_all', 'keeper', 17, 'a_wood2', { kind: 'plots', n: 16 }, { coins: 12000, ink: 5, xp: 1900 },
+      'The Old Edge', 'Only a little of my grandfather’s map is still blank. Buy land until all 16 plots are ours.',
+      'There. Not one blank corner left.'),
+    q('b_castle', 'carpenter', 18, 'b_stage', { kind: 'build', target: 'castle', n: 1 }, { coins: 20000, ink: 8, xp: 3000 },
+      'Stone That Stays', 'No water will ever climb this wall. Help me build the castle, and I will rest.',
+      'I said I would rest. Then I saw a crooked gate.'),
+    q('c_song', 'monk', 18, 'c_cloth', { kind: 'charm', n: 620 }, { coins: 15000, ink: 6, xp: 2200 },
+      'Song from the Hill', 'The bell sounds better over a beautiful town. Bring us to 620 charm.',
+      'Listen. It is not flat any more.'),
+    q('a_last', 'keeper', 19, 'a_all', { kind: 'level', n: 20 }, { coins: 30000, ink: 10, xp: 1000 },
+      'The Whole Picture', 'You came with a brush and an empty page. Reach level 20 and look at it with me.',
+      'It is finished. No, it is alive, and that is better.')
   ];
+
+  /* Travellers. They walk in along the road, ask for one small thing, and go again if the answer is no.
+   * kind = which figure walks (Art.drawPerson). {n} and {good} are filled in from the request.
+   * value = what one piece is worth in coins; a request pays a little more than a shop would. */
+  var VISITS = {
+    unlock: 3, firstSec: 40, gapSec: [150, 270], staySec: 240, pay: 1.5, inkEvery: 4,
+    ask: {
+      rice:  { from: 'paddy',    base: 5, perLevel: 1.6, value: 10 },
+      wood:  { from: 'woodyard', base: 3, perLevel: 1.3, value: 22 },
+      tea:   { from: 'teafield', base: 3, perLevel: 1.2, value: 24 },
+      cloth: { from: 'weaver',   base: 1, perLevel: 0.6, value: 85 }
+    },
+    people: [
+      { id: 'ferry',   name: 'Oren Takase',  role: 'Ferryman',        kind: 1, rice: 'Six hungry passengers and an empty pot. Could you spare {n} rice?', wood: 'My boat found a rock. {n} wood would get me home.', tea: 'It is cold on the water. {n} tea would warm the whole boat.', cloth: 'My sail is more hole than sail. Have you {n} cloth?', thanks: 'Then I can cross before dark. Thank you.' },
+      { id: 'umbrella', name: 'Shino Aoyagi', role: 'Umbrella maker', kind: 0, rice: 'I walked further than I packed for. May I buy {n} rice?', wood: 'Handles, always handles. Could you part with {n} wood?', tea: 'The oil smell never leaves my hands. {n} tea might help.', cloth: 'I am trying cloth instead of paper. Just {n} cloth?', thanks: 'If it rains on you this week, blame someone else.' },
+      { id: 'pedlar',  name: 'Kihei Munakata', role: 'Pedlar',        kind: 2, rice: 'The next village had a poor year. I would carry {n} rice to them.', wood: 'Both my baskets need new poles. {n} wood, if you have it?', tea: 'People over the pass ask for your tea by name. Sell me {n}?', cloth: 'I promised someone a wedding robe. I need {n} cloth.', thanks: 'My baskets are heavy and I am not complaining.' },
+      { id: 'runner',  name: 'Tama',         role: 'Message runner',  kind: 3, rice: 'Grandmother says {n} rice, please, and not to eat it on the way.', wood: 'We are building a kite tower! It only needs {n} wood.', tea: 'I have to bring {n} tea and I am not allowed to spill it.', cloth: 'It is for the longest kite tail ever. {n} cloth?', thanks: 'I will run all the way back!' },
+      { id: 'mapper',  name: 'Old Yasu',     role: 'Map maker',       kind: 4, rice: 'Drawing mountains makes one hungry. {n} rice for an old man?', wood: 'My map case fell in a stream. {n} wood would mend it.', tea: 'My eyes close by noon. {n} tea and I can finish the coast.', cloth: 'Paper tears. I would like to draw on {n} cloth.', thanks: 'I will draw your town a little larger than it is.' }
+    ]
+  };
+
+  /* Lantern festival: comes round by itself and lasts one evening. homePct is added to what homes pay. */
+  var FESTIVAL = { unlock: 5, firstSec: 600, everySec: 2400, lastSec: 180, homePct: 50 };
 
   window.SUMI.DATA = {
     GRID: 24,
@@ -392,6 +495,8 @@
     plotLevel: plotLevel,
     SKIP_SEC_PER_INK: 60,
     CHARACTERS: CHARACTERS,
-    QUESTS: QUESTS
+    QUESTS: QUESTS,
+    VISITS: VISITS,
+    FESTIVAL: FESTIVAL
   };
 })();
