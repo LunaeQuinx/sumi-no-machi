@@ -26,8 +26,9 @@ window.SUMI = window.SUMI || {};
     const o = { canvas: cv, ax: p.ax, ay: p.ay, w: p.w, h: p.h }; cache.set(key, o); return o;
   }
   /* variant: any whole number, normally the building's id; odd ones use the second drawing where there is one */
-  Art.sprite = function (type, lvl, scale, variant) {
-    lvl = clamp(Math.round(lvl) || 1, 1, 3); let n = type + '.' + lvl; if (variant % 2 && PICS[n + '.b']) n += '.b';
+  Art.turns = type => !!PICS[type + '.1.r'];
+  Art.sprite = function (type, lvl, scale, variant, turned) {
+    lvl = clamp(Math.round(lvl) || 1, 1, 3); let n = type + '.' + lvl; if (turned && PICS[n + '.r']) n += '.r'; else if (variant % 2 && PICS[n + '.b']) n += '.b';
     return picture(n, scale);
   };
   Art.site = (w, h, scale) => picture('site.' + (w * h >= 9 ? 4 : w * h >= 4 ? 3 : w * h >= 2 ? 2 : 1), scale);
@@ -61,7 +62,8 @@ window.SUMI = window.SUMI || {};
     castle: l => [[-0.50, 1.24, 0.53], [0.50, 1.24, 0.53]].concat(...Array.from({ length: l + 1 }, (_, i) => { const z = 0.44 + 0.08 * l + 0.245 + 0.62 * i, w = 0.70 - 0.115 * i, d = 0.60 - 0.115 * i; return [[-0.23, d, z], [0.23, d, z], [w, 0, z]]; }))
   };
   const lampMemo = {};
-  Art.lamps = function (type, lvl) {
+  Art.lamps = function (type, lvl, turned) {
+    if (turned && Art.turns(type)) return Art.lamps(type, lvl).map(q => [-q[0], q[1]]);   // turned buildings are square, so this is a mirror
     const key = type + lvl; if (lampMemo[key]) return lampMemo[key]; const d = DATA.BUILDINGS[type];
     return (lampMemo[key] = (G[type] ? G[type](lvl) : []).map(q => [(q[0] - q[1]) * HW + (d.w - d.h) * 16, (q[0] + q[1]) * HH - q[2] * ZUP + (d.w + d.h - 2) * 8]));
   };

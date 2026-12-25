@@ -183,7 +183,7 @@ window.SUMI = window.SUMI || {};
   const bucket = () => { const s = cam.z * DPR; return s <= 1 ? 1 : s <= 2 ? 2 : 3; };
   function spriteOf(b) {
     const d = DATA.BUILDINGS[b.type];
-    return b.state === 'building' ? Art.site(d.w, d.h, bucket()) : Art.sprite(b.type, b.lvl, bucket(), b.id);
+    return b.state === 'building' ? Art.site(d.w, d.h, bucket()) : Art.sprite(b.type, b.lvl, bucket(), b.id, b.flip);
   }
   function blit(sp, wx, wy) { ctx.drawImage(sp.canvas, wx - sp.ax, wy - sp.ay, sp.w, sp.h); }
 
@@ -320,7 +320,7 @@ window.SUMI = window.SUMI || {};
     if (ghost) {
       const d = DATA.BUILDINGS[ghost.type], [wx, wy] = iso(ghost.x, ghost.y);
       diamond(ghost.x, ghost.y, d.w, d.h, ghost.ok ? 'rgba(93,115,80,.38)' : 'rgba(176,58,46,.34)', ghost.ok ? '#5d7350' : '#b03a2e');
-      ctx.globalAlpha = 0.85; blit(Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0), wx, wy); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.85; blit(Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0, ghost.flip), wx, wy); ctx.globalAlpha = 1;
     }
     drawFloats(t);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -341,7 +341,7 @@ window.SUMI = window.SUMI || {};
       for (const b of order) {
         if (b.state === 'building') continue;
         const [wx, wy] = iso(b.x, b.y);
-        for (const l of Art.lamps(b.type, b.lvl)) Art.glow(ctx, wx + l[0], wy + l[1], b.type === 'lantern' ? 46 : 26, n.night * (0.8 - 0.28 * n.fest));   // the strings of lanterns add their own light
+        for (const l of Art.lamps(b.type, b.lvl, b.flip)) Art.glow(ctx, wx + l[0], wy + l[1], b.type === 'lantern' ? 46 : 26, n.night * (0.8 - 0.28 * n.fest));   // the strings of lanterns add their own light
       }
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -444,7 +444,7 @@ window.SUMI = window.SUMI || {};
     startMove(id) {
       const b = find(id); if (!b) return;
       setMode({ mode: 'move', type: b.type });
-      ghost = { type: b.type, id: b.id, x: b.x, y: b.y, lvl: b.lvl }; checkGhost();
+      ghost = { type: b.type, id: b.id, x: b.x, y: b.y, lvl: b.lvl, flip: b.flip }; checkGhost();
     },
     startPlace(type) {
       const [x, y] = bestSpot(type);
@@ -478,6 +478,7 @@ window.SUMI = window.SUMI || {};
     findVisitor() { if (guest && guest.path) lookAt(...guestSpot()); },
     replayIntro() { opening(9); },
     toggleMute: () => Snd.toggleMute(),
+    rotate(id) { const r = Sim.turn(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     hire(id) { const r = Sim.hire(g, id); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
     dismiss(id) { const r = Sim.dismiss(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     townName: () => town, setTownName(n) { town = tidy(n); save(); return town; },

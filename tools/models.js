@@ -360,7 +360,11 @@ void model(vec3 p){                                                  // scaffold
 }
 #endif
 
-vec2 map(vec3 p){ R=vec2(9.,0.); model(p); return R; }
+vec2 map(vec3 p){
+#ifdef FLIP
+  p.xy=p.yx;   // the turned picture: front faces the other way, light and shadow stay true
+#endif
+  R=vec2(9.,0.); model(p); return R; }
 vec3 nrm(vec3 p){ vec3 n=vec3(0.); for(int i=min(uMode,0);i<4;i++){ vec3 e=.5773*(2.*vec3(float(((i+3)>>1)&1),float((i>>1)&1),float(i&1))-1.); n+=e*map(p+e*.0024).x; } return normalize(n); }
 float shade(vec3 p,vec3 l){ float r=1.,t=.02; for(int i=0;i<42;i++){ float d=map(p+l*t).x; r=min(r,11.*d/t); if(r<.01||t>3.) break; t+=clamp(d*.8,.012,.16); } return clamp(r,0.,1.); }
 float occ(vec3 p,vec3 n){ float a=0.,s=1.; for(int i=1;i<=6;i++){ float h=.028*float(i)*float(i)*.45+.012; a+=(h-map(p+n*h).x)*s; s*=.72; } return clamp(1.-2.3*a,0.,1.); }

@@ -9,6 +9,13 @@
 5. Lantern festival.
 6. Link picture, title and short description. **Still to do when the web address is known:** fill it in near the top of `index.html`.
 
+7. Longer story, village name, helpers, road kinds, rotate, volume sliders, save backup.
+
+## Open
+
+- Host on the owner's Vercel address too, because Safari can drop saves inside itch.io's frame. Not decided.
+- Music: the file the owner supplied is someone else's track, so it is not used.
+
 ## Suggested, not confirmed by the owner
 
 - Use the new Genbei face in the quest list too.

@@ -10,12 +10,12 @@ in vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }`;
   const FRAG = window.INK_MODELS;
 
   let gl, prog, loc, ready = -1;
-  function init(kind, lvl) {
-    if (ready === kind + '.' + lvl) return; ready = kind + '.' + lvl;
+  function init(kind, lvl, flip) {
+    const want = kind + '.' + lvl + (flip ? '.r' : ''); if (ready === want) return; ready = want;
     const cv = document.createElement('canvas'); gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, premultipliedAlpha: false });
     if (!gl) throw new Error('no webgl2');
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
-    prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG.replace('precision highp float;', 'precision highp float;\n#define KIND ' + kind + '\n#define LVL ' + lvl))); gl.linkProgram(prog);
+    prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG.replace('precision highp float;', 'precision highp float;\n#define KIND ' + kind + '\n#define LVL ' + lvl + (flip ? '\n#define FLIP' : '')))); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(prog, 'a'), 2, gl.FLOAT, false, 0, 0);
@@ -150,8 +150,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }`;
       else {
         const q = TYPES[type], w = type === 'site' ? [1, 2, 2, 3][lvl - 1] : q[1], h = type === 'site' ? [1, 1, 2, 3][lvl - 1] : q[2], top = q[3][lvl - 1] * 39.2 + (w + h) * 4 + 8;
         const extra = TREES[type + '.' + lvl] ? 34 : 0, bx = [-(w + h) * 16 - 8, -Math.round(Math.max(top, extra ? 60 + (w + h) * 4 : 0)), (w + h) * 16 + 20, (w + h) * 8 + 8];
-        init(q[0], lvl); const m = march(q[0], v ? 2 : 1, bx, S); const cv = inkPass(m, S, q[0] * 5 + lvl), c = cv.getContext('2d');
-        for (const e of TREES[type + '.' + lvl] || []) { const tr = paintTree(e[0], e[1], S), X = (-bx[0] + (e[2] - e[3]) * 32) * S, Y = (-bx[1] + (e[2] + e[3]) * 16) * S, k = e[4]; c.save(); if (e[5]) { const line = x => (-bx[1] + (1.45 * 32 + (x / S + bx[0])) * 0.5 + 1.45 * 16 - 0.52 * 39.2 - 1) * S; c.beginPath(); c.moveTo(0, 0); c.lineTo(cv.width, 0); c.lineTo(cv.width, line(cv.width)); c.lineTo(0, line(0)); c.clip(); } c.imageSmoothingQuality = 'high'; c.drawImage(tr.cv, X - tr.ax * k * S, Y - tr.ay * k * S, tr.w * k * S, tr.h * k * S); c.restore(); }
+        const flip = v === 'r'; init(q[0], lvl, flip); const m = march(q[0], v === 'b' ? 2 : 1, bx, S); const cv = inkPass(m, S, q[0] * 5 + lvl), c = cv.getContext('2d');
+        for (const f of TREES[type + '.' + lvl] || []) { const e = flip ? [f[0], f[1], f[3], f[2], f[4], f[5]] : f; const tr = paintTree(e[0], e[1], S), X = (-bx[0] + (e[2] - e[3]) * 32) * S, Y = (-bx[1] + (e[2] + e[3]) * 16) * S, k = e[4]; c.save(); if (e[5]) { const line = x => (-bx[1] + (1.45 * 32 + (x / S + bx[0])) * 0.5 + 1.45 * 16 - 0.52 * 39.2 - 1) * S; c.beginPath(); c.moveTo(0, 0); c.lineTo(cv.width, 0); c.lineTo(cv.width, line(cv.width)); c.lineTo(0, line(0)); c.clip(); } c.imageSmoothingQuality = 'high'; c.drawImage(tr.cv, X - tr.ax * k * S, Y - tr.ay * k * S, tr.w * k * S, tr.h * k * S); c.restore(); }
         o = { cv, ax: -bx[0] - (w - h) * 16, ay: -bx[1] - (w + h - 2) * 8, w: m.W / S, h: m.H / S };
       }
       const c = S >= 4 ? half(o.cv) : o.cv; res[n] = { src: c.toDataURL('image/webp', S >= 6 ? 0.9 : 0.85), ax: o.ax, ay: o.ay, w: o.w, h: o.h, ms: Math.round(performance.now() - t0) };

@@ -134,3 +134,12 @@ This folder is a separate version of the game with its own save (`sumi-no-machi-
 - **Genbei pictures**: `js/genbei.js` (`GENBEI_PICS.greet`, `point`, `smile`). Repaint with `python tools/genbei/bake.py`.
 - **Support me**: a plain link in the Menu. Nothing in the game may depend on it.
 - **Link picture**: `link-picture.jpg`. The picture tags in `index.html` are inside a comment until the web address is known.
+
+### Added after the first release
+- **Roads** (`DATA.ROADS`): tiles store 1 dirt, 2 stone, 3 wood. `Sim.setRoad(g,x,y,kind)`; painting another kind swaps and charges. Roads live in the Build drawer.
+- **Helpers** (`DATA.HELPERS`): `Sim.hire/dismiss/working/helperJob`, saved as `g.helpers`. Each needs a free resident; workshops are staffed first. `main.js` walks them and calls `Sim.act`. Only while the game is open.
+- **Turning**: `Sim.turn(g,id)` toggles `b.flip`; pictures `type.level.r` (model x and y swapped). Square footprints only.
+- **Village name**: `town` in the save wrapper. **Backup**: `api.exportSave()` / `importSave(code)`.
+- **Lessons**: errands 1 to 8, `tour` 9 = finished.
+- **Sound**: two sliders, `sumi-vol-sfx` and `sumi-vol-amb`.
+- One tap on a ready building also collects the same kind close by.

@@ -22,6 +22,7 @@ def everything():
     for t in 'hut machiya rowhouse manor paddy woodyard teafield weaver noodle teahouse kimono market lantern well pond garden torii shrine pagoda bathhouse brewery theatre castle pine sakura'.split():
         for l in (1, 2, 3):
             names += [f'{t}.{l}'] + ([f'{t}.{l}.b'] if t in ('machiya', 'pine', 'sakura') else [])
+            names += [f'{t}.{l}.r'] if t not in ('torii', 'pine', 'sakura') else []   # turned to face the other way
     return names
 
 

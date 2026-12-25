@@ -441,7 +441,8 @@ window.SUMI = window.SUMI || {};
     const yes = btn('sm-red', () => { const r = tell(api.remove(id)); if (r && r.ok === false) ask(false); }, 'Yes, remove');
     const refund = Math.floor(((d.cost || {}).coins || 0) / 2);
     const rm = btn('sm-line', () => ask(true), 'Remove');
-    const foot = h('div', 'sm-row', btn('sm-line', () => { tell(api.startMove(id)); }, 'Move'), rm);
+    const turns = SUMI.Art.turns && SUMI.Art.turns(b.type);
+    const foot = h('div', 'sm-row', btn('sm-line', () => { tell(api.startMove(id)); }, 'Move'), ...(turns ? [btn('sm-line', () => { tell(api.rotate(id)); }, 'Rotate')] : []), rm);
     const sure = h('div', 'sm-sure', h('p', '', 'Remove this ' + d.name + '? ' + (refund ? 'You get ' + fmt(refund) + ' coins back.' : 'Nothing is refunded.')), h('div', 'sm-row', yes, keep));
     sure.hidden = true;
     function ask(on) { show(sure, on); show(foot, !on); (on ? keep : rm).focus({ preventScroll: true }); if (on) sure.scrollIntoView({ block: 'nearest' }); }

@@ -506,6 +506,13 @@ window.SUMI = window.SUMI || {};
     delete g.roads[key(x, y)];
     return { ok: true, why: '' };
   }
+  // turn a building to face the other way; which way it faces changes nothing but the picture
+  function turn(g, id) {
+    var b = byId(g, id);
+    if (!b) return fail('That building is gone.');
+    if (b.flip) delete b.flip; else b.flip = 1;
+    return { ok: true, why: '' };
+  }
   function move(g, id, x, y) {
     var b = byId(g, id);
     if (!b) return fail('That building is gone.');
@@ -707,7 +714,7 @@ window.SUMI = window.SUMI || {};
 
   window.SUMI.Sim = {
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
-    act: act, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
+    act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
     claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
   };
 })();
