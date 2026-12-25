@@ -1,0 +1,77 @@
+/* Sumi no Machi: every sound is synthesised. Nothing plays before the first touch. */
+window.SUMI = window.SUMI || {};
+(function () {
+  "use strict";
+  let ac = null, master = null, wind = null, windLp = null, muted = false, lastNight = -1;
+  const last = {};
+  try { muted = localStorage.getItem('sumi-muted') === '1'; } catch (e) { /* storage blocked */ }
+  const SCALE = [0, 2, 3, 7, 8, 12, 14, 15, 19, 20];
+
+  function init() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = muted ? 0 : 0.32; master.connect(ac.destination);
+    const src = ac.createBufferSource(); src.buffer = hiss(4); src.loop = true;
+    windLp = ac.createBiquadFilter(); windLp.type = 'lowpass'; windLp.frequency.value = 620;
+    wind = ac.createGain(); wind.gain.value = 0.045;
+    src.connect(windLp); windLp.connect(wind); wind.connect(master); src.start();
+    lastNight = -1;
+  }
+  function hiss(sec) {
+    const b = ac.createBuffer(1, Math.floor(ac.sampleRate * sec), ac.sampleRate), d = b.getChannelData(0);
+    let l = 0;
+    for (let i = 0; i < d.length; i++) { l = l * 0.94 + (Math.random() * 2 - 1) * 0.06; d[i] = l * 3.2; }
+    return b;
+  }
+  // the same sound twice within a moment is noise, not feedback
+  function ok(name, gap) { if (!ac || muted) return false; const t = ac.currentTime; if (t - (last[name] || -9) < gap) return false; last[name] = t; return true; }
+
+  function pluck(deg, delay, gain) {
+    const f = 220 * Math.pow(2, (SCALE[deg % 10] + 12 * Math.floor(deg / 10)) / 12), dur = 1.5, sr = ac.sampleRate;
+    const n = Math.max(2, Math.round(sr / f)), buf = ac.createBuffer(1, Math.floor(sr * dur), sr), d = buf.getChannelData(0), ring = new Float32Array(n);
+    for (let i = 0; i < n; i++) ring[i] = Math.random() * 2 - 1;
+    for (let i = 0, k = 0; i < d.length; i++, k = (k + 1) % n) { d[i] = ring[k]; ring[k] = (ring[k] + ring[(k + 1) % n]) * 0.49825; }
+    const s = ac.createBufferSource(), v = ac.createGain(), t = ac.currentTime + (delay || 0);
+    s.buffer = buf; v.gain.setValueAtTime(gain || 0.2, t); v.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(v); v.connect(master); s.start(t);
+  }
+  function drum(vol) {
+    const t = ac.currentTime, o = ac.createOscillator(), v = ac.createGain();
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+    v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    o.connect(v); v.connect(master); o.start(t); o.stop(t + 0.6);
+  }
+  function swish() {
+    const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
+    s.buffer = hiss(0.26); f.type = 'bandpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(2600, t + 0.2);
+    v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.16, t + 0.04); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    s.connect(f); f.connect(v); v.connect(master); s.start(t);
+  }
+
+  SUMI.Audio = {
+    init,
+    brush() { if (ok('brush', 0.09)) swish(); },
+    place() { if (ok('place', 0.1)) { drum(0.45); swish(); } },
+    collect() { if (ok('collect', 0.05)) { const k = Math.floor(Math.random() * 4); pluck(5 + k, 0, 0.17); pluck(7 + k, 0.07, 0.13); } },
+    ready() { if (ok('ready', 2.5)) pluck(3, 0, 0.07); },
+    done() { if (ok('done', 0.4)) { drum(0.3); pluck(4, 0.05, 0.16); } },
+    quest() { if (ok('quest', 0.3)) [2, 5, 7].forEach((d, i) => pluck(d, i * 0.12, 0.18)); },
+    level() { if (ok('level', 0.5)) { drum(0.55); [0, 3, 5, 8, 10].forEach((d, i) => pluck(d, i * 0.13, 0.2)); } },
+    no() { if (ok('no', 0.2)) drum(0.16); },
+    setNight(a) {
+      if (!ac || Math.abs(a - lastNight) < 0.05) return;
+      lastNight = a;
+      wind.gain.setTargetAtTime(0.045 + 0.03 * a, ac.currentTime, 1.2);
+      windLp.frequency.setTargetAtTime(640 - 340 * a, ac.currentTime, 1.2);
+    },
+    toggleMute() {
+      init(); muted = !muted;
+      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.32, ac.currentTime, 0.05);
+      try { localStorage.setItem('sumi-muted', muted ? '1' : '0'); } catch (e) { /* storage blocked */ }
+      return muted;
+    },
+    get muted() { return muted; }
+  };
+})();

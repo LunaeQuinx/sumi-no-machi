@@ -1,0 +1,231 @@
+/* Sumi no Machi overlay. Everything is scoped under .sumi-ui, which UI.init adds to the root it is given. */
+.sumi-ui{
+  --paper:#f6f0e3; --paper2:#ece3d0; --ink:#1a1712; --dim:#5a5142; --line:#8d8069; --red:#a2321f;
+  --t:max(8px,env(safe-area-inset-top)); --b:max(8px,env(safe-area-inset-bottom));
+  --l:max(8px,env(safe-area-inset-left)); --r:max(8px,env(safe-area-inset-right));
+  --toph:98px; --navh:62px;
+  position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:10;
+  color:var(--ink); font:15px/1.35 ui-serif,Cambria,"Noto Serif","Times New Roman",serif;
+  -webkit-text-size-adjust:100%; user-select:none; -webkit-user-select:none;
+}
+.sumi-ui *,.sumi-ui *::before,.sumi-ui *::after{box-sizing:border-box}
+.sumi-ui [hidden]{display:none!important}
+.sumi-ui h2,.sumi-ui h3,.sumi-ui p,.sumi-ui ul{margin:0;padding:0}
+.sumi-ui ul{list-style:none}
+.sumi-ui h2{font-size:19px;line-height:1.2;font-weight:600}
+.sumi-ui h3{font-size:15px;font-weight:600}
+.sumi-ui i{font-style:normal;color:var(--dim)}
+.sumi-ui .sm-i{display:inline-flex;flex:none;width:1.25em;height:1.25em}
+.sumi-ui .sm-i svg{width:100%;height:100%;display:block}
+.sumi-ui .sm-art{display:block;flex:none}
+.sumi-ui .sm-kanji{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:400;font-size:.8em;color:var(--dim)}
+.sumi-ui .sm-dim{color:var(--dim);font-size:13px}
+.sumi-ui .sm-warn{color:var(--red)}
+
+/* buttons */
+.sumi-ui .sm-b{
+  pointer-events:auto; appearance:none; font:inherit; color:inherit; background:none; border:0; margin:0; padding:0 12px;
+  min-height:44px; min-width:44px; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+  border-radius:4px;
+}
+.sumi-ui .sm-b:focus-visible,.sumi-ui [tabindex]:focus-visible{outline:3px solid #1f4f7a;outline-offset:2px}
+.sumi-ui .sm-tab:focus-visible,.sumi-ui .sm-item:focus-visible,.sumi-ui .sm-nav:focus-visible,.sumi-ui .sm-stat:focus-visible{outline-offset:-3px}
+.sumi-ui .sm-dlg:focus,.sumi-ui .sm-qpanel:focus{outline:none}
+.sumi-ui .sm-red{background:var(--red);color:#fff8ea;font-weight:600}
+.sumi-ui .sm-red:hover{background:#8a2918}
+.sumi-ui .sm-line{border:1.5px solid var(--line);background:#fbf7ed}
+.sumi-ui .sm-line:hover{border-color:var(--ink)}
+.sumi-ui .sm-b:active{transform:translateY(1px)}
+.sumi-ui .sm-red[aria-disabled=true]{background:#ddd3be;color:#4c4437}
+.sumi-ui .sm-line[aria-disabled=true]{background:var(--paper2);border-style:dashed}
+.sumi-ui .sm-danger{color:var(--red)}
+.sumi-ui .sm-x{padding:0;width:44px;display:grid;place-items:center;margin-left:auto;flex:none}
+.sumi-ui .sm-x .sm-i{width:20px;height:20px}
+.sumi-ui .sm-row{display:flex;gap:8px}
+.sumi-ui .sm-row>.sm-b{flex:1 1 0}
+
+/* amounts */
+.sumi-ui .sm-amts{display:inline-flex;vertical-align:bottom;flex-wrap:wrap;gap:0 10px}
+.sumi-ui .sm-amt{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.sumi-ui .sm-short{color:var(--red);font-weight:600}
+.sumi-ui .sm-why,.sumi-ui .sm-warnline{color:var(--red);font-size:13px;font-weight:600}
+.sumi-ui .sm-why{display:flex;align-items:center;gap:4px}
+
+/* top bar */
+.sumi-ui .sm-top{
+  position:absolute;top:0;left:0;right:0;padding:var(--t) var(--r) 0 var(--l);
+  display:flex;flex-wrap:wrap;gap:0 2px;align-items:center;
+  background:var(--paper);border-bottom:2px solid var(--ink);pointer-events:auto;
+}
+.sumi-ui .sm-stat{display:flex;align-items:center;gap:5px;padding:0 5px;min-height:52px;text-align:left;flex:1 1 auto}
+.sumi-ui .sm-stat>.sm-i{width:20px;height:20px}
+.sumi-ui .sm-two{display:flex;flex-direction:column;line-height:1.2;white-space:nowrap}
+.sumi-ui .sm-l{font-size:12px;color:var(--dim)}
+.sumi-ui .sm-v{font-weight:600;font-variant-numeric:tabular-nums lining-nums}
+.sumi-ui .sm-vs{display:flex;gap:5px;align-items:baseline}
+.sumi-ui .sm-sub{font-size:12px}
+.sumi-ui .sm-ring{position:relative;width:42px;height:42px;flex:none;display:grid;place-items:center}
+.sumi-ui .sm-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.sumi-ui .sm-ring circle{fill:none;stroke-width:5}
+.sumi-ui .sm-ring .t{stroke:#d6cab2}
+.sumi-ui .sm-ring .p{stroke:var(--red);transition:stroke-dasharray .4s}
+.sumi-ui .sm-ring b{font-size:17px;font-variant-numeric:lining-nums}
+.sumi-ui .sm-level{padding-left:0}
+.sumi-ui .sm-level .sm-v{font-size:12px}
+.sumi-ui .sm-goods{flex:1 0 100%;display:flex;justify-content:space-between;gap:4px 6px;border-top:1px solid #cfc3aa;padding:4px 2px 5px;font-size:14px;line-height:1.35}
+.sumi-ui .sm-good{display:flex;align-items:center;gap:3px;white-space:nowrap}
+.sumi-ui .sm-good b{font-variant-numeric:tabular-nums lining-nums}
+
+/* side quests: portrait chips on small screens, scrolls on large ones */
+.sumi-ui .sm-side{position:absolute;left:var(--l);top:calc(var(--t) + var(--toph));display:flex;flex-direction:column;gap:8px}
+.sumi-ui .sm-qopen,.sumi-ui .sm-scroll .sm-claim{display:none}
+.sumi-ui .sm-chip{display:flex;flex-direction:column;align-items:center;padding:2px 2px 0;min-width:54px;background:var(--paper);border:1.5px solid var(--ink)}
+.sumi-ui .sm-pill{font-size:12px;font-weight:600;line-height:18px;padding:0 4px;margin:0 -2px;align-self:stretch;text-align:center;font-variant-numeric:lining-nums}
+.sumi-ui .sm-ok .sm-chip{border-color:var(--red)}
+.sumi-ui .sm-ok .sm-pill{background:var(--red);color:#fff8ea;font-size:13px;line-height:22px}
+.sumi-ui.sm-has-panel .sm-side,.sumi-ui.sm-moding .sm-side{display:none}
+
+/* bottom bar and placing bar */
+.sumi-ui .sm-bottom{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:flex;justify-content:center}
+.sumi-ui .sm-navs{display:flex;width:100%;max-width:430px;background:var(--paper);border:2px solid var(--ink);border-radius:6px;pointer-events:auto}
+.sumi-ui .sm-nav{position:relative;flex:1 1 0;min-height:54px;padding:4px 0 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:13px}
+.sumi-ui .sm-nav .sm-i{width:24px;height:24px}
+.sumi-ui .sm-nav:hover{background:var(--paper2)}
+.sumi-ui .sm-nav[aria-expanded=true]{background:var(--ink);color:var(--paper);border-radius:2px}
+.sumi-ui .sm-badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff8ea;font-size:13px;font-weight:600;line-height:20px;text-align:center;font-variant-numeric:lining-nums}
+.sumi-ui .sm-modebar{width:100%;max-width:520px;background:var(--paper);border:2px solid var(--ink);border-radius:6px;padding:8px 10px;pointer-events:auto;display:flex;flex-direction:column;gap:8px}
+.sumi-ui .sm-mtext{display:flex;flex-direction:column;min-height:58px}
+.sumi-ui .sm-mtext>span{font-size:14px}
+.sumi-ui .sm-mtext .sm-warn{font-weight:600}
+
+/* panels */
+.sumi-ui .sm-panel{
+  position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + var(--navh));margin:0 auto;
+  max-height:calc(100% - var(--b) - var(--navh) - var(--t) - var(--toph));
+  display:flex;flex-direction:column;overflow:hidden;
+  background:var(--paper);border:2px solid var(--ink);border-radius:6px;pointer-events:auto;
+}
+.sumi-ui .sm-head{display:flex;align-items:center;gap:10px;padding:4px 2px 4px 12px;flex:none}
+.sumi-ui .sm-head>div{min-width:0}
+.sumi-ui .sm-body{padding:0 12px 12px;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+
+/* build drawer */
+.sumi-ui .sm-drawer{width:fit-content;min-width:min(100% - var(--l) - var(--r),430px);max-width:min(100% - var(--l) - var(--r),1160px)}
+.sumi-ui .sm-tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
+.sumi-ui .sm-tab{padding:0 7px;font-size:14px;border-radius:0;border-bottom:3px solid transparent}
+.sumi-ui .sm-tab[aria-pressed=true]{border-bottom-color:var(--red);font-weight:600}
+.sumi-ui .sm-items{display:flex;gap:8px;padding:8px;overflow:auto;overscroll-behavior:contain;position:relative;min-height:0;scrollbar-width:thin}
+.sumi-ui .sm-item{flex:0 0 178px;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;text-align:left;background:#fbf7ed;border:1.5px solid var(--line);font-size:13px;height:auto}
+.sumi-ui .sm-item:hover{border-color:var(--ink)}
+.sumi-ui .sm-item b{font-size:15px;line-height:1.15;display:block}
+.sumi-ui .sm-ihead{display:flex;gap:8px;align-items:center}
+.sumi-ui .sm-lines{display:flex;flex-direction:column;gap:2px;flex:1}
+.sumi-ui .sm-ifoot{display:flex;flex-direction:column;border-top:1px solid #cfc3aa;padding-top:5px;font-size:14px}
+.sumi-ui .sm-item[aria-disabled=true]{background:var(--paper2);border-style:dashed}
+.sumi-ui .sm-locked .sm-art{opacity:.45}
+.sumi-ui .sm-hot{border:2.5px solid var(--red)}
+
+/* quest panel */
+.sumi-ui .sm-qpanel{max-width:520px}
+.sumi-ui .sm-qlist{overflow-y:auto;overscroll-behavior:contain;padding:0 12px 4px;min-height:0}
+.sumi-ui .sm-q{padding:10px 0;border-top:1px solid #cfc3aa;display:flex;flex-direction:column;gap:5px}
+.sumi-ui .sm-qhead{display:flex;gap:10px;align-items:center}
+.sumi-ui .sm-say{font-size:14px}
+.sumi-ui .sm-goal{font-weight:600}
+.sumi-ui .sm-qfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:14px}
+.sumi-ui .sm-prog{display:flex;align-items:center;gap:8px;font-size:13px}
+.sumi-ui .sm-num{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums lining-nums}
+.sumi-ui .sm-bar{flex:1;height:8px;border:1px solid var(--ink);background:#fbf7ed;position:relative;overflow:hidden}
+.sumi-ui .sm-bar::after,.sumi-ui .sm-fill{content:"";position:absolute;inset:0;background:var(--ink);transform:scaleX(var(--p,0));transform-origin:0 0}
+.sumi-ui .sm-ok .sm-bar::after{background:var(--red)}
+
+/* building card */
+.sumi-ui .sm-card{max-width:430px}
+.sumi-ui .sm-card .sm-body{display:flex;flex-direction:column;gap:8px}
+.sumi-ui .sm-card .sm-body>*{flex:none}
+.sumi-ui .sm-main{position:relative;overflow:hidden;min-height:48px}
+.sumi-ui .sm-main>span{position:relative}
+.sumi-ui .sm-main>.sm-fill{position:absolute;background:#c3b594;display:none}
+.sumi-ui .sm-timed>.sm-fill{display:block}
+.sumi-ui .sm-red.sm-timed{color:var(--ink)}
+.sumi-ui .sm-skip{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;white-space:nowrap}
+.sumi-ui .sm-row>.sm-skip{flex:0 0 auto}
+.sumi-ui .sm-skip[hidden]{display:none}
+.sumi-ui .sm-facts{font-size:14px}
+.sumi-ui .sm-up>.sm-b{width:100%;padding:6px 10px;text-align:left;display:flex;flex-direction:column;gap:2px}
+.sumi-ui .sm-uph{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px}
+.sumi-ui .sm-sure{border:1.5px solid var(--red);border-radius:4px;padding:8px;display:flex;flex-direction:column;gap:8px}
+
+/* dialogs */
+.sumi-ui .sm-back{position:absolute;inset:0;padding:var(--t) var(--r) var(--b) var(--l);display:grid;place-items:center;background:rgba(26,23,18,.4);pointer-events:auto}
+.sumi-ui .sm-dlg{width:100%;max-width:380px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);border:2px solid var(--ink);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.sumi-ui .sm-dlg>*{flex:none}
+.sumi-ui .sm-dlg .sm-head{padding:0;margin:-6px -6px -4px 0}
+.sumi-ui .sm-stack{display:flex;flex-direction:column;gap:8px}
+.sumi-ui .sm-sw{display:flex;justify-content:space-between;align-items:center}
+.sumi-ui .sm-big{text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.sumi-ui .sm-big h2{font-size:28px}
+.sumi-ui .sm-stamp{width:60px;height:60px;display:grid;place-items:center;background:var(--red);color:#fff8ea;font-size:36px;border-radius:4px}
+.sumi-ui .sm-dlg-level .sm-stamp{animation:sm-stamp .35s cubic-bezier(.2,.8,.3,1) both}
+@keyframes sm-stamp{from{transform:scale(1.8) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+.sumi-ui .sm-mid{text-align:center}
+.sumi-ui .sm-mid .sm-amts{margin-left:6px;font-weight:600}
+.sumi-ui .sm-unl li{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid #cfc3aa}
+.sumi-ui .sm-unl b,.sumi-ui .sm-help b,.sumi-ui .sm-unl .sm-dim{display:block}
+.sumi-ui .sm-price{font-size:17px}
+.sumi-ui .sm-help li{display:flex;gap:10px;padding:5px 0;font-size:14px}
+.sumi-ui .sm-help .sm-i{width:24px;height:24px;margin-top:2px}
+
+/* toast */
+.sumi-ui .sm-toast{position:absolute;z-index:5;top:calc(var(--t) + var(--toph));left:calc(var(--l) + 64px);right:var(--r);width:fit-content;max-width:400px;margin:0 auto;padding:8px 14px;background:var(--ink);color:var(--paper);border-radius:4px;font-size:14px;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+.sumi-ui .sm-toast.sm-on{opacity:1;visibility:visible}
+
+/* one-row top bar */
+@media (min-width:640px){
+  .sumi-ui{--toph:62px}
+  .sumi-ui .sm-top{flex-wrap:nowrap}
+  .sumi-ui .sm-stat{flex:none;padding:0 8px}
+  .sumi-ui .sm-goods{flex:0 1 auto;margin-left:auto;border:0;padding:0 4px;font-size:14px}
+}
+@media (min-width:640px) and (max-width:999px){
+  .sumi-ui .sm-stat{padding:0 4px}
+  .sumi-ui .sm-goods{gap:0 10px}
+  .sumi-ui .sm-good{display:grid;grid-template-columns:auto auto;gap:0 4px;line-height:1.2}
+  .sumi-ui .sm-good>.sm-i{grid-row:1/3}
+  .sumi-ui .sm-good>span:nth-child(2){font-size:12px;color:var(--dim)}
+}
+@media (min-width:640px){
+  .sumi-ui .sm-modebar{max-width:640px;flex-direction:row;align-items:center}
+  .sumi-ui .sm-mtext{flex:1;min-height:44px;justify-content:center}
+  .sumi-ui .sm-modebar .sm-b{min-width:104px}
+}
+@media (min-width:1000px){
+  .sumi-ui{--toph:74px}
+  .sumi-ui .sm-top{left:var(--l);right:var(--r);top:var(--t);padding:2px 10px;border:2px solid var(--ink);border-radius:6px}
+  .sumi-ui .sm-stat{padding:0 14px}
+  .sumi-ui .sm-v{font-size:17px}
+  .sumi-ui .sm-level .sm-v{font-size:15px}
+  .sumi-ui .sm-goods{gap:0 24px;font-size:15px;padding-right:8px}
+  .sumi-ui .sm-toast{left:0;right:0}
+  .sumi-ui .sm-side{width:264px}
+  .sumi-ui .sm-chip{display:none}
+  .sumi-ui .sm-scroll{background:var(--paper);border:1.5px solid var(--ink);border-top-width:5px;border-bottom-width:5px;border-radius:4px}
+  .sumi-ui .sm-qopen{display:flex;width:100%;gap:8px;padding:6px 8px;text-align:left;align-items:center}
+  .sumi-ui .sm-qopen:hover{background:var(--paper2)}
+  .sumi-ui .sm-qt{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px;gap:1px}
+  .sumi-ui .sm-qt b{font-size:15px;line-height:1.2}
+  .sumi-ui .sm-scroll .sm-claim{display:block;width:calc(100% - 16px);margin:0 8px 8px}
+  .sumi-ui .sm-ok.sm-scroll{border-color:var(--red)}
+  .sumi-ui.sm-has-panel .sm-side,.sumi-ui.sm-moding .sm-side{display:flex}
+  .sumi-ui .sm-card{left:auto;width:340px}
+}
+@media (min-width:1160px){
+  .sumi-ui .sm-card{bottom:var(--b);max-height:calc(100% - var(--b) - var(--t) - var(--toph))}
+}
+/* a wide panel would run into the side scrolls unless the window is large */
+@media (min-width:1000px) and (max-width:1399px),(min-width:1000px) and (max-height:839px){
+  .sumi-ui.sm-wide-panel .sm-side{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .sumi-ui *{animation:none!important;transition:none!important}
+}

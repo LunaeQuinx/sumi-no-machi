@@ -1,0 +1,286 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sumi no Machi: sim tests</title>
+<pre id="out">running</pre>
+<script src="../js/data.js"></script>
+<script src="../js/sim.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = SUMI.Sim, REAL = SUMI.DATA, lines = [], pass = 0, failN = 0;
+  function test(name, fn) {
+    try { fn(); pass++; lines.push('PASS ' + name); }
+    catch (e) { failN++; lines.push('FAIL ' + name + ' :: ' + (e && e.message || e)); }
+  }
+  function ok(v, m) { if (!v) throw new Error(m || 'expected true'); }
+  function eq(a, b, m) { a = JSON.stringify(a); b = JSON.stringify(b); if (a !== b) throw new Error((m || '') + ' got ' + a + ' want ' + b); }
+  function no(r) { ok(r && r.ok === false && typeof r.why === 'string' && r.why, 'expected refusal with a why, got ' + JSON.stringify(r)); return r; }
+  function snap(g) { return JSON.stringify(S.serialize(g)); }
+
+  // A tiny economy with round numbers. Times are in seconds, T is a realistic epoch.
+  var T = 1.79e12, s = 1000;
+  function fixture() {
+    return {
+      GRID: 24, PLOT: 6, ROAD_COST: 5,
+      START: { coins: 1000, ink: 10, goods: { rice: 0, wood: 0, tea: 0, cloth: 0 }, plots: [5, 9], roads: [[7, 7], [8, 7], [9, 7]], buildings: [{ type: 'hut', x: 7, y: 6 }] },
+      GOODS: { rice: { name: 'Rice' }, wood: { name: 'Wood' }, tea: { name: 'Tea' }, cloth: { name: 'Cloth' } },
+      BUILDINGS: {
+        hut: { name: 'Hut', cat: 'home', w: 1, h: 1, cost: { coins: 50 }, buildSec: 10, unlock: 1, xp: 5, max: null, needsRoad: true,
+          levels: [{ pop: 4, out: { coins: 100 }, cycleSec: 20, cycleXp: 1, upCost: { coins: 100 }, upSec: 30 }, { pop: 6, out: { coins: 200 }, cycleSec: 40, cycleXp: 2 }] },
+        paddy: { name: 'Paddy', cat: 'work', w: 2, h: 2, cost: { coins: 80 }, buildSec: 10, unlock: 1, xp: 5, max: 3, needsRoad: true,
+          levels: [{ jobs: 3, out: { rice: 2 }, cycleSec: 30, cycleXp: 3, upCost: { coins: 10, rice: 1 }, upSec: 10 }, { jobs: 3, out: { rice: 4 }, cycleSec: 30 }] },
+        noodle: { name: 'Noodle', cat: 'shop', w: 1, h: 1, cost: { coins: 60 }, buildSec: 10, unlock: 2, xp: 5, max: null, needsRoad: true,
+          levels: [{ jobs: 1, 'in': { rice: 2 }, out: { coins: 300 }, cycleSec: 30, cycleXp: 5 }] },
+        pine: { name: 'Pine', cat: 'deco', w: 1, h: 1, cost: { coins: 10 }, buildSec: 0, unlock: 1, xp: 0, max: null, needsRoad: false, levels: [{ charm: 10, radius: 2 }] },
+        torii: { name: 'Torii', cat: 'landmark', w: 2, h: 1, cost: { coins: 10 }, buildSec: 5, unlock: 1, xp: 1000, max: 1, needsRoad: false, levels: [{ charm: 1, radius: 1, out: { ink: 1 }, cycleSec: 100 }] }
+      },
+      LEVEL_XP: [0, 20, 50, 100], LEVEL_REWARD: function (l) { return { coins: l * 10, ink: 1 }; },
+      plotCost: function (n) { return { coins: n * 100 }; }, plotLevel: function (n) { return n - 1; }, SKIP_SEC_PER_INK: 10,
+      CHARACTERS: {},
+      QUESTS: [
+        { id: 'q1', need: { kind: 'collect', target: 'coins', n: 150 }, reward: { coins: 7, ink: 1, xp: 55 }, unlock: 1, after: null },
+        { id: 'q2', need: { kind: 'road', n: 3 }, reward: { coins: 1 }, unlock: 1, after: null },
+        { id: 'q3', need: { kind: 'build', target: 'paddy', n: 1 }, reward: { coins: 1 }, unlock: 1, after: null },
+        { id: 'q4', need: { kind: 'collect', target: 'coins', n: 100 }, reward: { coins: 1 }, unlock: 1, after: 'q1' },
+        { id: 'q5', need: { kind: 'upgrade', target: null, n: 1 }, reward: { coins: 1 }, unlock: 1, after: null },
+        { id: 'q6', need: { kind: 'pop', n: 4 }, reward: {}, unlock: 3, after: null }
+      ]
+    };
+  }
+  function game() { SUMI.DATA = fixture(); var g = S.create(null, T); S.drain(g); return g; }
+  function add(g, type, x, y, now) { var r = S.place(g, type, x, y, now); ok(r.ok, r.why); return r.b; }
+
+  // ---- start and homes
+  test('new game matches START', function () {
+    var g = game(); eq([g.coins, g.ink, g.level, g.xp, g.plots, Object.keys(g.roads).length, g.buildings.length], [1000, 10, 1, 0, [5, 9], 3, 1]);
+    eq(g.buildings[0].state, 'busy'); eq(S.serialize(g).v, 2);
+  });
+  test('home cycles, waits until collected, then restarts', function () {
+    var g = game(), b = g.buildings[0];
+    S.tick(g, T + 19999); eq(b.state, 'busy'); S.tick(g, T + 20 * s); eq(b.state, 'ready');
+    eq(S.drain(g).map(function (e) { return e.type; }), ['ready']);
+    S.tick(g, T + 9999 * s); eq(S.drain(g).length, 0);
+    var r = S.act(g, b.id, T + 10000 * s); eq(r, { ok: true, why: '', kind: 'collect', gain: { coins: 100 } }); eq(g.coins, 1100); eq(g.xp, 1);
+    eq([b.state, b.t0, b.t1], ['busy', T + 10000 * s, T + 10020 * s]);
+    no(S.act(g, b.id, T + 10000 * s)); eq(g.coins, 1100);
+  });
+  test('home without a road pauses and keeps progress', function () {
+    var g = game(), b = g.buildings[0]; S.tick(g, T + 15 * s);
+    ok(S.clearRoad(g, 7, 7).ok); eq(S.buildingInfo(g, b, T + 15 * s).onRoad, false);
+    S.tick(g, T + 500 * s); eq(b.state, 'busy'); eq(S.buildingInfo(g, b, T + 500 * s).left, 5 * s); eq(S.buildingInfo(g, b, T + 500 * s).pct, 0.75);
+    no(S.skip(g, b.id, T + 500 * s));
+    g = S.create(S.serialize(g), T + 900 * s); b = g.buildings[0]; eq(S.buildingInfo(g, b, T + 900 * s).left, 5 * s);
+    ok(S.setRoad(g, 7, 7).ok); S.tick(g, T + 904 * s); eq(b.state, 'busy'); S.tick(g, T + 905 * s); eq(b.state, 'ready');
+  });
+  // ---- placing
+  test('placement rules', function () {
+    var g = game(); S.tick(g, T); var before = snap(g);
+    no(S.place(g, 'hut', 7, 6, T)); no(S.place(g, 'hut', 7, 7, T)); no(S.place(g, 'hut', 5, 6, T)); no(S.place(g, 'paddy', 11, 8, T));
+    no(S.place(g, 'paddy', 6, 5, T)); no(S.place(g, 'hut', -1, 0, T)); no(S.place(g, 'hut', 6.5, 8, T)); no(S.place(g, 'hut', NaN, 8, T));
+    no(S.place(g, 'noodle', 8, 8, T)); no(S.place(g, 'nope', 8, 8, T)); no(S.place(g, 'constructor', 8, 8, T)); eq(snap(g), before);
+    g.coins = 49; ok(/1 more coins/.test(no(S.place(g, 'hut', 8, 8, T)).why)); eq(g.coins, 49);
+    g.coins = 1000; add(g, 'torii', 6, 10, T); no(S.canPlace(g, 'torii', 6, 12)); eq(g.coins, 990);
+  });
+  test('road rules and cost', function () {
+    var g = game(); ok(S.setRoad(g, 10, 7).ok); eq(g.coins, 995); no(S.setRoad(g, 10, 7)); no(S.setRoad(g, 7, 6)); no(S.setRoad(g, 0, 0));
+    ok(S.clearRoad(g, 10, 7).ok); eq(g.coins, 995); no(S.clearRoad(g, 10, 7)); g.coins = 4; no(S.setRoad(g, 10, 7)); eq(g.coins, 4);
+  });
+  test('off-road building may be placed but cannot start; diagonal road does not count', function () {
+    var g = game(), b = add(g, 'paddy', 10, 8, T); S.tick(g, T + 10 * s); eq(b.state, 'idle');
+    eq(S.buildingInfo(g, b, T + 10 * s).onRoad, false); eq(no(S.act(g, b.id, T + 10 * s)).code, 'noroad');
+    S.setRoad(g, 10, 7); eq(S.act(g, b.id, T + 10 * s).kind, 'start');
+  });
+  test('erase, refund, last home, move keeps timers', function () {
+    var g = game(), h = g.buildings[0]; no(S.remove(g, h.id)); no(S.remove(g, 99));
+    var h2 = add(g, 'hut', 8, 6, T), c = g.coins; ok(S.move(g, h2.id, 8, 8).ok); eq([h2.x, h2.y, h2.state, h2.t1], [8, 8, 'building', T + 10 * s]);
+    var before = snap(g); no(S.move(g, h2.id, 7, 6)); no(S.move(g, h2.id, 9, 7)); no(S.move(g, h2.id, 0, 0)); eq(snap(g), before);
+    ok(S.remove(g, h2.id).ok); eq(g.coins, c + 25); no(S.remove(g, h.id));
+    var p = add(g, 'paddy', 8, 8, T); ok(S.move(g, p.id, 9, 8).ok, 'may overlap its own old spot'); eq(S.at(g, 10, 9), p); eq(S.at(g, 8, 8), null);
+  });
+  // ---- jobs
+  test('newest workplaces go unstaffed, and never start', function () {
+    var g = game(), a = add(g, 'paddy', 7, 8, T), b = add(g, 'paddy', 9, 8, T); eq(S.info(g).jobs, 0, 'unfinished');
+    S.tick(g, T + 10 * s); eq([S.info(g).pop, S.info(g).jobs], [4, 6]);
+    eq([S.buildingInfo(g, a, T).staffed, S.buildingInfo(g, b, T).staffed], [true, false]);
+    var before = snap(g); eq(no(S.act(g, b.id, T + 10 * s)).code, 'nowork'); eq(snap(g), before); ok(S.act(g, a.id, T + 10 * s).ok);
+    add(g, 'hut', 9, 6, T + 10 * s); S.tick(g, T + 20 * s); ok(S.act(g, b.id, T + 20 * s).ok);
+  });
+  test('shop eats goods once and pays', function () {
+    var g = game(); g.level = 2; g.xp = 20; var b = add(g, 'noodle', 8, 8, T); S.tick(g, T + 10 * s);
+    eq(no(S.act(g, b.id, T + 10 * s)).code, 'goods'); g.goods.rice = 3; ok(S.act(g, b.id, T + 10 * s).ok); eq(g.goods.rice, 1);
+    no(S.act(g, b.id, T + 11 * s)); var c = g.coins; S.act(g, b.id, T + 40 * s); eq(g.coins, c + 300); eq(b.state, 'idle');
+  });
+  // ---- charm
+  test('charm radius uses footprints, adds percent, caps at 50', function () {
+    var g = game(), h = g.buildings[0]; add(g, 'pine', 9, 8, T); eq(S.buildingInfo(g, h, T).charmPct, 10, 'distance 2');
+    add(g, 'pine', 10, 8, T); eq(S.buildingInfo(g, h, T).charmPct, 10, 'distance 3');
+    S.tick(g, T + 20 * s); eq(S.act(g, h.id, T + 20 * s).gain, { coins: 110 });
+    [[6, 6], [8, 6], [9, 6], [6, 7], [6, 8]].forEach(function (p) { add(g, 'pine', p[0], p[1], T + 20 * s); });
+    eq(S.buildingInfo(g, h, T).charmPct, 50); eq(S.info(g).charm, 70); eq(S.buildingInfo(g, h, T).outNow, { coins: 150 });
+  });
+  // ---- time
+  test('one long absence equals many small ticks', function () {
+    function run(step) {
+      var g = game(), h = add(g, 'hut', 8, 6, T); add(g, 'paddy', 8, 8, T); S.upgrade(g, 1, T + 5 * s);
+      for (var t = T + 5 * s; t <= T + 5000 * s; t += step) S.tick(g, t); S.tick(g, T + 5000 * s);
+      var o = S.serialize(g); o.buildings.forEach(function (b) { if (b.state === 'ready' || b.state === 'idle') delete b.t0, delete b.t1; }); return o;
+    }
+    eq(run(700), run(1e9));
+  });
+  test('away: construction then the first home cycle both finish', function () {
+    var g = game(), h = add(g, 'hut', 8, 6, T); g = S.create(S.serialize(g), T + 29 * s); h = g.buildings[1]; eq([h.state, h.t1], ['busy', T + 30 * s]);
+    g = S.create(S.serialize(g), T + 1e9); eq(g.buildings[1].state, 'ready'); eq(g.xp, 5);
+  });
+  test('clock going backwards keeps remaining time, pays nothing', function () {
+    var g = game(), b = g.buildings[0]; S.tick(g, T + 15 * s); S.tick(g, T - 1e10); eq(b.state, 'busy'); eq(b.t1 - g.now, 5 * s);
+    g = S.create(S.serialize(g), T - 2e10); b = g.buildings[0]; eq(b.t1 - g.now, 5 * s); S.tick(g, T - 2e10 + 5 * s); eq(b.state, 'ready'); eq(g.coins, 1000);
+    var x = snap(g); S.tick(g, NaN); S.tick(g, undefined); eq(snap(g), x);
+  });
+  // ---- upgrades
+  test('upgrade from busy home resumes its progress', function () {
+    var g = game(), b = g.buildings[0]; ok(S.upgrade(g, b.id, T + 10 * s).ok); eq([g.coins, b.state, b.lvl, S.info(g).pop], [900, 'upgrading', 1, 4]);
+    no(S.act(g, b.id, T + 11 * s)); no(S.upgrade(g, b.id, T + 11 * s)); S.tick(g, T + 40 * s); eq([b.lvl, b.state, b.t1], [2, 'busy', T + 60 * s]); eq(S.info(g).pop, 6);
+    no(S.upgrade(g, b.id, T + 41 * s)); eq(S.buildingInfo(g, b, T + 41 * s).canUpgrade, false);
+  });
+  test('upgrade from ready keeps the uncollected output, at its old level', function () {
+    var g = game(), b = g.buildings[0]; ok(S.upgrade(g, b.id, T + 25 * s).ok); g = S.create(S.serialize(g), T + 30 * s); S.tick(g, T + 55 * s); b = g.buildings[0];
+    eq([b.lvl, b.state], [2, 'ready']); eq(S.buildingInfo(g, b, T + 55 * s).outNow, { coins: 100 }); eq(S.act(g, b.id, T + 55 * s).gain, { coins: 100 });
+    S.tick(g, T + 95 * s); eq(S.act(g, b.id, T + 95 * s).gain, { coins: 200 });
+  });
+  test('busy workplace refuses upgrade; goods are part of the price', function () {
+    var g = game(), b = add(g, 'paddy', 8, 8, T); S.act(g, b.id, T + 10 * s); g.goods.rice = 1; no(S.upgrade(g, b.id, T + 11 * s)); eq(g.goods.rice, 1);
+    ok(S.upgrade(g, b.id, T + 40 * s).ok); eq(g.goods.rice, 0); S.tick(g, T + 50 * s); eq([b.state, b.lvl], ['ready', 2]); eq(S.act(g, b.id, T + 50 * s).gain, { rice: 2 }); eq(b.state, 'idle');
+  });
+  // ---- ink
+  test('skip price and effect', function () {
+    var g = game(), h = add(g, 'hut', 8, 6, T); eq(S.skipCost(h, T), 1); eq(S.skipCost(g.buildings[0], T), 2); eq(S.skipCost(g.buildings[0], T + 15 * s), 1);
+    ok(S.skip(g, 1, T).ok); eq([g.ink, g.buildings[0].state], [8, 'ready']); no(S.skip(g, 1, T)); eq(S.skipCost(g.buildings[0], T), 0);
+    ok(S.skip(g, h.id, T + s).ok); eq([h.state, h.t1], ['busy', T + 21 * s]); g.ink = 0; no(S.skip(g, h.id, T + s)); eq(g.ink, 0);
+  });
+  test('landmark runs itself and pays ink', function () {
+    var g = game(), b = add(g, 'torii', 6, 12, T); S.tick(g, T + 105 * s); eq(b.state, 'ready'); var i = g.ink; eq(S.act(g, b.id, T + 105 * s).gain, { ink: 1 }); eq(g.ink, i + 1);
+  });
+  // ---- levels
+  test('several levels at once, each rewarded once, then the cap', function () {
+    var g = game(); add(g, 'torii', 6, 12, T); S.drain(g); S.tick(g, T + 5 * s); eq([g.level, g.coins, g.ink], [4, 990 + 20 + 30 + 40, 13]);
+    var e = S.drain(g); eq(e.filter(function (x) { return x.type === 'level'; }).map(function (x) { return x.level; }), [2, 3, 4]);
+    eq(e.filter(function (x) { return x.type === 'unlock'; }).map(function (x) { return x.ids; }), [['noodle']]);
+    var i = S.info(g); eq([i.xpInto, i.xpNeed], [900, 0]); var c = g.coins; g = S.create(S.serialize(g), T + 6 * s); eq([g.level, g.coins], [4, c]);
+  });
+  test('info xp', function () { var g = game(); g.xp = 30; g.level = 2; var i = S.info(g); eq([i.xpInto, i.xpNeed], [10, 30]); });
+  // ---- land
+  test('plots', function () {
+    var g = game(); eq(S.plotInfo(g, 5).owned, true); no(S.buyPlot(g, 5)); no(S.buyPlot(g, 0)); no(S.buyPlot(g, 16)); no(S.buyPlot(g, -1)); no(S.buyPlot(g, 'x'));
+    eq(S.plotInfo(g, 0).adjacent, false); var i = S.plotInfo(g, 4); eq([i.ok, i.adjacent, i.cost.coins, i.level], [true, true, 200, 1]);
+    ok(S.buyPlot(g, 4).ok); eq(g.coins, 800); no(S.buyPlot(g, 6)); /* level 2 now needed */ ok(S.canPlace(g, 'hut', 5, 6).ok);
+    eq(S.plotInfo(g, 3).adjacent, false, 'plot 3 does not wrap round to plot 4');
+  });
+  // ---- quests
+  test('quest slots, baselines, already-satisfied, single payment', function () {
+    var g = game(), ids = function () { return g.quests.active.map(function (q) { return q.id; }); };
+    eq(ids(), ['q1', 'q2', 'q3']); eq(S.questInfo(g, 'q2'), { have: 3, need: 3, ok: true }); no(S.claimQuest(g, 'q1', T)); no(S.claimQuest(g, 'q5', T)); no(S.claimQuest(g, 'zz', T));
+    ok(S.claimQuest(g, 'q2', T).ok); no(S.claimQuest(g, 'q2', T)); eq(g.coins, 1001); eq(ids(), ['q1', 'q3', 'q5']);
+    S.act(g, 1, T + 20 * s); eq(S.questInfo(g, 'q1').have, 100); g = S.create(S.serialize(g), T + 21 * s); eq(S.questInfo(g, 'q1').have, 100);
+    S.act(g, 1, T + 40 * s); eq(S.questInfo(g, 'q1'), { have: 150, need: 150, ok: true });
+    var c = g.coins, r = S.claimQuest(g, 'q1', T + 40 * s); eq(r.reward.xp, 55); eq([g.level, g.coins], [3, c + 7 + 20 + 30]); no(S.claimQuest(g, 'q1', T + 40 * s));
+    eq(ids(), ['q3', 'q5', 'q4']); eq(S.questInfo(g, 'q4').have, 0, 'baseline'); S.act(g, 1, T + 60 * s); eq(S.questInfo(g, 'q4').ok, true);
+    S.upgrade(g, 1, T + 60 * s); eq(S.questInfo(g, 'q5').ok, false); S.tick(g, T + 90 * s); eq(S.questInfo(g, 'q5').ok, true);
+    ok(S.claimQuest(g, 'q5', T + 90 * s).ok); eq(S.questInfo(g, 'q6').ok, true, 'satisfied when it activates');
+  });
+  test('build quest counts only finished buildings; completion told once', function () {
+    var g = game(); add(g, 'paddy', 8, 8, T); eq(S.questInfo(g, 'q3').ok, false); S.drain(g); S.tick(g, T + 10 * s); S.tick(g, T + 11 * s);
+    eq(S.drain(g).filter(function (e) { return e.type === 'quest'; }).map(function (e) { return e.id + e.state; }), ['q3complete']);
+  });
+  // ---- saves
+  function sane(g) {
+    var used = {}, ids = {};
+    ok(['coins', 'ink', 'xp', 'level', 'now', 'nextId'].every(function (k) { return typeof g[k] === 'number' && isFinite(g[k]); }), 'number'); ok(g.coins >= 0 && g.ink >= 0 && g.xp >= 0, 'negative');
+    for (var k in g.goods) ok(g.goods[k] >= 0 && isFinite(g.goods[k]), k);
+    var DT = SUMI.DATA; ok(g.level >= 1 && g.level <= DT.LEVEL_XP.length && g.xp >= DT.LEVEL_XP[g.level - 1], 'level');
+    ok(g.level === DT.LEVEL_XP.length || g.xp < DT.LEVEL_XP[g.level], 'level lags xp');
+    var homes = 0;
+    g.buildings.forEach(function (b) {
+      var d = DT.BUILDINGS[b.type]; ok(d, 'type'); ok(!ids[b.id] && b.id > 0 && b.id < g.nextId, 'id'); ids[b.id] = 1; ok(b.lvl >= 1 && b.lvl <= d.levels.length, 'lvl'); if (d.cat === 'home') homes++;
+      ok(isFinite(b.t0) && isFinite(b.t1) && b.t1 >= b.t0, 'timer'); ok(/^(building|upgrading|idle|busy|ready)$/.test(b.state), 'state');
+      for (var i = 0; i < d.w; i++) for (var j = 0; j < d.h; j++) { var t = (b.x + i) + ',' + (b.y + j); ok(!used[t] && !g.roads[t], 'overlap ' + t); used[t] = 1; ok(g.plots.indexOf(Math.floor((b.x + i) / 6) + 4 * Math.floor((b.y + j) / 6)) >= 0, 'unowned'); }
+    });
+    ok(homes > 0, 'home'); ok(g.quests.active.length <= 3, 'quests');
+    var all = g.quests.done.concat(g.quests.active.map(function (q) { return q.id; })); ok(all.every(function (q, i) { return all.indexOf(q) === i; }), 'quest twice');
+    S.info(g); g.buildings.forEach(function (b) { S.buildingInfo(g, b, g.now); });
+  }
+  test('save round trip is exact', function () {
+    var g = game(); add(g, 'paddy', 8, 8, T); add(g, 'hut', 8, 6, T); S.upgrade(g, 1, T + 3 * s); S.tick(g, T + 4 * s); var a = snap(g); eq(snap(S.create(JSON.parse(a), T + 4 * s)), a);
+  });
+  test('junk saves become a playable town', function () {
+    SUMI.DATA = fixture();
+    [undefined, null, 0, 'x', [], {}, { v: 1, coins: 5 }, { v: 2 }, { v: 2, buildings: null, roads: 3, quests: 7, plots: 'a', goods: [], stats: 1 }, { v: 2, buildings: [], coins: 0 }, { v: 2, buildings: [null, 4, {}, { type: '__proto__', x: 6, y: 6 }], coins: 1 }]
+      .forEach(function (v) { var g = S.create(v, T); sane(g); S.tick(g, T + 99 * s); sane(g); });
+  });
+  test('specific damage is repaired', function () {
+    var g = (SUMI.DATA = fixture(), S.create({ v: 2, now: T, coins: -5, ink: NaN, xp: null, level: 2.5, goods: { rice: -1, wood: 2, gold: 9 }, plots: [5, 5, 99, -1, 'x', 4], roads: { '7,7': 1, '7,6': 1, 'a': 1, '0,0': 1 },
+      buildings: [{ id: 1, type: 'hut', x: 7, y: 6, lvl: 99, state: 'huh', t1: Infinity }, { id: 1, type: 'hut', x: 8, y: 6, state: 'busy', t0: 0, t1: 1e300 }, { id: 3, type: 'hut', x: 7, y: 6 }, { id: 4, type: 'pine', x: 9, y: 9, state: 'ready' }, { id: 5, type: 'pine', x: 6.5, y: 9 }, { id: 6, type: 'hut', x: 0, y: 0 }],
+      quests: { active: [{ id: 'q1', base: 1e9 }, { id: 'q1' }, { id: 'q4' }, { id: 'nope' }], done: ['q2', 'q2', 'zz', 5] } }, T));
+    sane(g); eq([g.coins, g.ink, g.level, g.xp, g.goods, g.plots], [0, 10, 2, 20, { rice: 0, wood: 2, tea: 0, cloth: 0 }, [5, 9, 4]]); eq(Object.keys(g.roads), ['7,7']);
+    eq(g.buildings.map(function (b) { return [b.type, b.lvl, b.state]; }), [['hut', 2, 'busy'], ['hut', 1, 'busy'], ['pine', 1, 'idle']]); eq(g.buildings[1].t1, T + 20 * s); eq(g.quests.done, ['q2']); ok(S.questInfo(g, 'q1').have === 0);
+  });
+
+  // ---- random play and random damage
+  function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+  function play(steps, seed) {
+    var R = rng(seed), now = T, g = S.create(null, now), types = Object.keys(SUMI.DATA.BUILDINGS).concat('road'), refusals = 0, wins = 0;
+    function int(n) { return Math.floor(R() * n); }
+    for (var i = 0; i < steps; i++) {
+      now += R() < 0.02 ? -int(1e6) : int(R() < 0.1 ? 3e6 : 9000); S.tick(g, now);
+      if (R() < 0.01) g.coins += 5000;
+      var before = snap(g), b = g.buildings[int(g.buildings.length)], x = 5 + int(8), y = 5 + int(14), r;
+      switch (int(12)) {
+        case 0: r = S.place(g, types[int(types.length)], x, y, now); break;
+        case 1: r = S.setRoad(g, x, y); break;
+        case 2: r = S.clearRoad(g, x, y); break;
+        case 3: r = S.move(g, b.id, x, y); break;
+        case 4: r = R() < 0.3 ? S.remove(g, b.id) : S.upgrade(g, b.id, now); break;
+        case 5: r = S.skip(g, b.id, now); break;
+        case 6: r = S.buyPlot(g, int(17)); break;
+        case 7: var q = g.quests.active[int(3)]; r = S.claimQuest(g, q ? q.id : 'none', now); break;
+        case 8: g = S.create(JSON.parse(before), now); eq(snap(g), before, 'reload'); continue;
+        default: r = S.act(g, b.id, now);
+      }
+      if (r.ok) wins++; else { refusals++; no(r); eq(snap(g), before, 'refusal changed state'); }
+      if (i % 10 === 0) sane(g);
+    }
+    sane(g); ok(wins > steps / 20 && refusals > 0, 'fuzz did something: ' + wins); return g;
+  }
+  function damage(seed) {
+    var R = rng(seed), clean = JSON.stringify(S.serialize(play(300, seed))), bad = [null, NaN, -1, 1e300, Infinity, 'x', [], {}, true, 0.5, undefined, '__proto__'];
+    for (var i = 0; i < 400; i++) {
+      var o = JSON.parse(clean);
+      for (var n = 0; n < 1 + R() * 6; n++) {
+        var p = o; for (;;) { var ks = Object.keys(p); if (!ks.length) break; var k = ks[Math.floor(R() * ks.length)]; if (p[k] && typeof p[k] === 'object' && R() < 0.8) p = p[k]; else { if (R() < 0.3) delete p[k]; else p[k] = bad[Math.floor(R() * bad.length)]; break; } }
+      }
+      var g = S.create(o, T + 5000); sane(g); S.tick(g, T + 1e9); g.buildings.slice().forEach(function (b) { S.act(g, b.id, T + 1e9); }); sane(g); eq(snap(S.create(S.serialize(g), g.now)), snap(g), 'repaired save reloads');
+    }
+  }
+  test('random play, 5 towns x 3000 steps', function () { SUMI.DATA = fixture(); for (var i = 1; i <= 5; i++) play(3000, i); });
+  test('random damage, 1200 saves', function () { SUMI.DATA = fixture(); damage(11); damage(12); damage(13); });
+
+  // ---- the real economy, when data.js is there
+  if (!REAL) lines.push('SKIP real data tests: js/data.js is missing');
+  else {
+    test('real data: well formed for the sim', function () {
+      SUMI.DATA = REAL; var kinds = /^(build|collect|road|pop|level|plots|upgrade|charm)$/, qs = {}, B = REAL.BUILDINGS;
+      ok(REAL.LEVEL_XP.length >= 15 && REAL.LEVEL_XP.every(function (x, i, a) { return !i || x > a[i - 1]; }), 'LEVEL_XP');
+      REAL.QUESTS.forEach(function (q) { ok(!qs[q.id], 'dup ' + q.id); ok(kinds.test(q.need.kind) && q.need.n > 0, q.id); if (/build|upgrade/.test(q.need.kind) && q.need.target) ok(B[q.need.target], q.id + ' target'); if (q.need.kind === 'collect') ok(q.need.target === 'coins' || REAL.GOODS[q.need.target], q.id + ' target'); ok(!q.after || qs[q.after], q.id + ' after'); qs[q.id] = 1; });
+      Object.keys(B).forEach(function (id) { if (id === 'road') return; var d = B[id]; ok(d.w && d.h && d.levels.length && d.cat, id); d.levels.forEach(function (l, i) { if (i < d.levels.length - 1) ok(l.upCost && l.upSec >= 0, id + ' upCost ' + (i + 1)); }); });
+    });
+    test('real data: every START building and road survives, first reward within 20 s', function () {
+      SUMI.DATA = REAL; var g = S.create(null, T); eq(g.buildings.length, REAL.START.buildings.length); eq(Object.keys(g.roads).length, REAL.START.roads.length); sane(g);
+      S.tick(g, T + 20 * s); ok(g.buildings.some(function (b) { return b.state === 'ready'; }), 'nothing ready'); ok(g.quests.active.length, 'no quest');
+    });
+    test('real data: random play, 5 towns x 2000 steps', function () { SUMI.DATA = REAL; for (var i = 1; i <= 5; i++) play(2000, 20 + i); });
+    test('real data: random damage, 400 saves', function () { SUMI.DATA = REAL; damage(31); });
+    SUMI.DATA = REAL;
+  }
+  lines.push('TOTAL ' + pass + ' passed, ' + failN + ' failed');
+  document.getElementById('out').textContent = lines.join('\n');
+})();
+</script>

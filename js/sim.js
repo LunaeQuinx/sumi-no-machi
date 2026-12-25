@@ -1,0 +1,579 @@
+/* Sumi no Machi: game rules. Pure logic: no DOM, no clock. Every `now` is ms, passed in.
+   The contract is design/BLUEPRINT.md. SUMI.DATA is read lazily, so load order does not matter. */
+window.SUMI = window.SUMI || {};
+(function () {
+  'use strict';
+
+  var MAX_ACTIVE = 3, CHARM_CAP = 50, MAX_EVENTS = 1000;
+  var BIG = 1e12, MAX_TIME = 8.64e15;
+
+  function D() { return window.SUMI.DATA; }
+  function own(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function isInt(v) { return isNum(v) && Math.floor(v) === v; }
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function fail(why, code) { var r = { ok: false, why: why }; if (code) r.code = code; return r; }
+  function key(x, y) { return x + ',' + y; }
+
+  // ---------- definitions ----------
+  function defOf(type) { return own(D().BUILDINGS, type) && type !== 'road' ? D().BUILDINGS[type] : null; }
+  function lvOf(b, lvl) { var ls = defOf(b.type).levels; return ls[clamp(lvl || b.lvl, 1, ls.length) - 1] || {}; }
+  function hasKeys(o) { for (var k in o) if (own(o, k)) return true; return false; }
+  function isManual(def) { return def.cat === 'work' || def.cat === 'shop'; }
+  // Homes, and anything else that pays without being staffed (landmarks), run by themselves.
+  function isAuto(def, lv) { return !isManual(def) && lv.cycleSec > 0 && hasKeys(lv.out); }
+  function duration(b) {
+    var def = defOf(b.type), s = 0;
+    if (b.state === 'building') s = def.buildSec;
+    else if (b.state === 'upgrading') s = lvOf(b).upSec;
+    else if (b.state === 'busy') s = lvOf(b).cycleSec;
+    return Math.max(0, Math.round((s || 0) * 1000));
+  }
+  function timed(b) { return b.state === 'building' || b.state === 'upgrading' || b.state === 'busy'; }
+  function finished(b) { return b.state !== 'building'; }
+  function goodName(k) {
+    if (k === 'coins') return 'coins';
+    if (k === 'ink') return 'ink';
+    return own(D().GOODS, k) && D().GOODS[k].name ? String(D().GOODS[k].name).toLowerCase() : k;
+  }
+
+  // ---------- wallet ----------
+  function have(g, k) { return k === 'coins' || k === 'ink' ? g[k] : (g.goods[k] || 0); }
+  function add(g, k, n) {
+    if (!isNum(n)) return;
+    var v = clamp(have(g, k) + n, 0, BIG);
+    if (k === 'coins' || k === 'ink') g[k] = v;
+    else if (own(g.goods, k)) g.goods[k] = v;
+  }
+  function shortOf(g, cost) {
+    var miss = [];
+    for (var k in cost) if (own(cost, k) && have(g, k) < cost[k]) miss.push((cost[k] - have(g, k)) + ' more ' + goodName(k));
+    return miss.length ? 'You need ' + miss.join(' and ') + '.' : '';
+  }
+  function pay(g, cost) { for (var k in cost) if (own(cost, k)) add(g, k, -cost[k]); }
+  function grant(g, r) { for (var k in r) if (own(r, k) && k !== 'xp') add(g, k, r[k]); }
+
+  function emit(g, e) { g.events.push(e); if (g.events.length > MAX_EVENTS) g.events.shift(); }
+
+  function maxLevel() { return D().LEVEL_XP.length; }
+  function addXp(g, n) {
+    if (!(isNum(n) && n > 0)) return;
+    var T = D().LEVEL_XP;
+    g.xp = Math.min(BIG, g.xp + n);
+    while (g.level < T.length && g.xp >= T[g.level]) {
+      g.level++;
+      var r = D().LEVEL_REWARD(g.level) || {}, ids = [];
+      grant(g, r);
+      emit(g, { type: 'level', level: g.level, reward: r });
+      for (var id in D().BUILDINGS) if (defOf(id) && defOf(id).unlock === g.level) ids.push(id);
+      if (ids.length) emit(g, { type: 'unlock', level: g.level, ids: ids });
+    }
+  }
+
+  // ---------- geometry ----------
+  function inGrid(x, y) { return isInt(x) && isInt(y) && x >= 0 && y >= 0 && x < D().GRID && y < D().GRID; }
+  function perSide() { return Math.round(D().GRID / D().PLOT); }
+  function plotAt(x, y) { return Math.floor(x / D().PLOT) + perSide() * Math.floor(y / D().PLOT); }
+  function owned(g, p) { return g.plots.indexOf(p) >= 0; }
+
+  function at(g, x, y) {
+    for (var i = 0; i < g.buildings.length; i++) {
+      var b = g.buildings[i], d = defOf(b.type);
+      if (x >= b.x && y >= b.y && x < b.x + d.w && y < b.y + d.h) return b;
+    }
+    return null;
+  }
+  function byId(g, id) {
+    for (var i = 0; i < g.buildings.length; i++) if (g.buildings[i].id === id) return g.buildings[i];
+    return null;
+  }
+  // '' when the footprint is free, otherwise why not.
+  function blocked(g, w, h, x, y, ignoreId) {
+    var i, j, b;
+    if (!inGrid(x, y) || !inGrid(x + w - 1, y + h - 1)) return 'That is beyond the edge of the paper.';
+    for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) if (!owned(g, plotAt(i, j))) return 'That land is not yours yet.';
+    for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) {
+      b = at(g, i, j);
+      if (b && b.id !== ignoreId) return 'Something already stands there.';
+      if (own(g.roads, key(i, j))) return 'A road runs through there.';
+    }
+    return '';
+  }
+  function touchesRoad(g, b) {
+    var d = defOf(b.type), i;
+    for (i = 0; i < d.w; i++) if (own(g.roads, key(b.x + i, b.y - 1)) || own(g.roads, key(b.x + i, b.y + d.h))) return true;
+    for (i = 0; i < d.h; i++) if (own(g.roads, key(b.x - 1, b.y + i)) || own(g.roads, key(b.x + d.w, b.y + i))) return true;
+    return false;
+  }
+  function onRoad(g, b) { return !defOf(b.type).needsRoad || touchesRoad(g, b); }
+  function paused(g, b) { return b.state === 'busy' && !isManual(defOf(b.type)) && !onRoad(g, b); }
+  // Tiles between two footprints, diagonals counting as one step. Touching = 1.
+  function distance(a, b) {
+    var p = defOf(a.type), q = defOf(b.type);
+    var dx = Math.max(0, a.x - (b.x + q.w - 1), b.x - (a.x + p.w - 1));
+    var dy = Math.max(0, a.y - (b.y + q.h - 1), b.y - (a.y + p.h - 1));
+    return Math.max(dx, dy);
+  }
+
+  // ---------- town totals ----------
+  function sumOf(g, field) {
+    var n = 0;
+    g.buildings.forEach(function (b) { if (finished(b)) n += lvOf(b)[field] || 0; });
+    return n;
+  }
+  function jobsOf(b) { return finished(b) && isManual(defOf(b.type)) ? lvOf(b).jobs || 0 : 0; }
+  function totalJobs(g) { return g.buildings.reduce(function (n, b) { return n + jobsOf(b); }, 0); }
+  // The oldest workplaces are filled first, so the newest go without.
+  function isStaffed(g, b) {
+    var need = jobsOf(b);
+    if (!need) return true;
+    g.buildings.forEach(function (o) { if (o.id < b.id) need += jobsOf(o); });
+    return need <= sumOf(g, 'pop');
+  }
+  function charmPct(g, b) {
+    if (defOf(b.type).cat !== 'home') return 0;
+    var n = 0;
+    g.buildings.forEach(function (o) {
+      if (o === b || !finished(o)) return;
+      var lv = lvOf(o);
+      if (lv.charm > 0 && lv.radius > 0 && distance(o, b) <= lv.radius) n += lv.charm;
+    });
+    return Math.min(CHARM_CAP, n);
+  }
+  function outputOf(g, b) {
+    var lv = lvOf(b, b.held || b.lvl), pct = charmPct(g, b), out = {};
+    for (var k in lv.out) if (own(lv.out, k)) out[k] = k === 'coins' ? Math.round(lv.out[k] * (100 + pct) / 100) : lv.out[k];
+    return out;
+  }
+
+  // ---------- timers ----------
+  function begin(b, state, from, progress) {
+    b.state = state;
+    var d = duration(b);
+    b.t0 = Math.round(from - d * (progress || 0));
+    b.t1 = b.t0 + d;
+  }
+  function rest(b, t) { b.state = 'idle'; b.t0 = b.t1 = t; }
+  // What a building does once nothing else is happening to it.
+  function settle(b, t) {
+    if (b.held) { b.state = 'ready'; b.t0 = b.t1 = t; return; }
+    if (isAuto(defOf(b.type), lvOf(b))) begin(b, 'busy', t, b.prog); else rest(b, t);
+    delete b.prog;
+  }
+  // Brings the world from g.now to now.
+  function advance(g, now) {
+    if (!isNum(now)) return;
+    now = Math.round(now);
+    var prev = g.now, shift = now - prev, xp = [];
+    g.now = now;
+    if (shift < 0) { // the device clock went back: keep every remaining time as it was
+      g.buildings.forEach(function (b) { b.t0 += shift; b.t1 += shift; });
+      return;
+    }
+    g.buildings.forEach(function (b) {
+      var t = prev, was;
+      while (timed(b)) {
+        if (paused(g, b)) { b.t0 += now - t; b.t1 += now - t; return; }
+        if (b.t1 > now) return;
+        t = Math.max(t, b.t1);
+        if (b.state === 'busy') {
+          b.state = 'ready';
+          emit(g, { type: 'ready', b: b });
+          return;
+        }
+        was = b.state;
+        if (was === 'upgrading') {
+          b.lvl++;
+          g.stats.upgrades[b.type] = Math.min(BIG, (g.stats.upgrades[b.type] || 0) + 1);
+        } else g.stats.built = Math.min(BIG, g.stats.built + 1);
+        settle(b, t);
+        xp.push({ t: t, b: b, was: was });
+      }
+    });
+    xp.sort(function (a, b) { return a.t - b.t || a.b.id - b.b.id; });
+    xp.forEach(function (e) {
+      emit(g, { type: 'done', b: e.b, what: e.was });
+      addXp(g, defOf(e.b.type).xp); // upgrades teach the same as building does
+    });
+  }
+
+  // ---------- quests ----------
+  function questDef(id) {
+    var q = D().QUESTS;
+    for (var i = 0; i < q.length; i++) if (q[i].id === id) return q[i];
+    return null;
+  }
+  // Running totals (the ones measured since activation) and plain standing counts.
+  function counter(g, need) {
+    if (need.kind === 'collect') return g.stats.collected[need.target || 'coins'] || 0;
+    var n = 0, k;
+    if (need.kind === 'upgrade') {
+      if (need.target) return g.stats.upgrades[need.target] || 0;
+      for (k in g.stats.upgrades) n += g.stats.upgrades[k];
+    }
+    return n;
+  }
+  function standing(g, need) {
+    switch (need.kind) {
+      case 'build': return g.buildings.filter(function (b) { return finished(b) && (!need.target || b.type === need.target); }).length;
+      case 'road': return Object.keys(g.roads).length;
+      case 'pop': return sumOf(g, 'pop');
+      case 'level': return g.level;
+      case 'plots': return g.plots.length;
+      case 'charm': return sumOf(g, 'charm');
+    }
+    return 0;
+  }
+  function relative(need) { return need.kind === 'collect' || need.kind === 'upgrade'; }
+  function knownKind(need) { return !!need && (relative(need) || /^(build|road|pop|level|plots|charm)$/.test(need.kind)); }
+  function activeQuest(g, id) {
+    for (var i = 0; i < g.quests.active.length; i++) if (g.quests.active[i].id === id) return g.quests.active[i];
+    return null;
+  }
+  function questInfo(g, qid) {
+    var q = questDef(qid);
+    if (!q || !q.need) return { have: 0, need: 0, ok: false };
+    var need = isNum(q.need.n) ? q.need.n : 1, a = activeQuest(g, qid);
+    if (g.quests.done.indexOf(qid) >= 0) return { have: need, need: need, ok: false, done: true };
+    if (!a) return { have: 0, need: need, ok: false };
+    var n = relative(q.need) ? counter(g, q.need) - a.base : standing(g, q.need);
+    return { have: clamp(n, 0, need), need: need, ok: n >= need };
+  }
+  function refreshQuests(g) {
+    var A = g.quests.active, done = g.quests.done;
+    D().QUESTS.forEach(function (q) {
+      if (A.length >= MAX_ACTIVE || done.indexOf(q.id) >= 0 || activeQuest(g, q.id)) return;
+      if (!knownKind(q.need) || g.level < (q.unlock || 1) || (q.after && done.indexOf(q.after) < 0)) return;
+      A.push({ id: q.id, base: relative(q.need) ? counter(g, q.need) : 0 });
+      emit(g, { type: 'quest', id: q.id, state: 'active' });
+    });
+    A.forEach(function (a) {
+      if (!a.told && questInfo(g, a.id).ok) { a.told = 1; emit(g, { type: 'quest', id: a.id, state: 'complete' }); }
+    });
+  }
+
+  // ---------- saves ----------
+  function count(v, dflt) { return isNum(v) ? clamp(Math.floor(v), 0, BIG) : dflt; }
+
+  function load(s, now) {
+    var data = D(), S = data.START, fresh = !s, g, k, i;
+    if (fresh) s = {};
+    g = {
+      coins: count(s.coins, count(S.coins, 0)), ink: count(s.ink, count(S.ink, 0)), goods: {},
+      xp: count(s.xp, 0), level: 1, plots: [], roads: {}, buildings: [],
+      quests: { active: [], done: [] }, stats: { collected: {}, upgrades: {}, built: 0 },
+      now: isNum(s.now) && s.now >= 0 && s.now <= MAX_TIME ? Math.round(s.now) : now, nextId: 1, events: []
+    };
+    var goods = isObj(s.goods) ? s.goods : {}, sg = S.goods || {};
+    for (k in data.GOODS) if (own(data.GOODS, k)) g.goods[k] = count(goods[k], fresh ? count(sg[k], 0) : 0);
+
+    // Level and xp must agree; trust whichever is further on, and never re-pay level rewards.
+    g.level = clamp(count(s.level, 1), 1, maxLevel());
+    while (g.level < maxLevel() && g.xp >= data.LEVEL_XP[g.level]) g.level++;
+    g.xp = Math.max(g.xp, data.LEVEL_XP[g.level - 1]);
+
+    S.plots.concat(Array.isArray(s.plots) ? s.plots : []).forEach(function (p) {
+      if (isInt(p) && p >= 0 && p < perSide() * perSide() && !owned(g, p)) g.plots.push(p);
+    });
+
+    var list = Array.isArray(s.buildings) ? s.buildings : S.buildings, ids = {}, late = [], top = 0;
+    list.forEach(function (r) {
+      var b = isObj(r) ? loadBuilding(g, r) : null;
+      if (!b) return;
+      if (isInt(r.id) && r.id > 0 && r.id < 1e9 && !ids[r.id]) { b.id = r.id; ids[b.id] = 1; top = Math.max(top, b.id); }
+      else late.push(b);
+      g.buildings.push(b);
+    });
+    late.forEach(function (b) { b.id = ++top; });
+    g.nextId = Math.max(top + 1, isInt(s.nextId) && s.nextId < 1e9 ? s.nextId : 1);
+
+    if (isObj(s.roads)) for (k in s.roads) {
+      var m = own(s.roads, k) && s.roads[k] && /^(\d{1,3}),(\d{1,3})$/.exec(k);
+      if (m && !blocked(g, 1, 1, +m[1], +m[2])) g.roads[key(+m[1], +m[2])] = 1;
+    }
+    else (S.roads || []).forEach(function (r) { if (!blocked(g, 1, 1, r[0], r[1])) g.roads[key(r[0], r[1])] = 1; });
+    if (!homes(g)) rescueHome(g);
+
+    var st = isObj(s.stats) ? s.stats : {}, sc = isObj(st.collected) ? st.collected : {}, su = isObj(st.upgrades) ? st.upgrades : {};
+    for (k in sc) if (own(sc, k) && (k === 'coins' || k === 'ink' || own(g.goods, k))) g.stats.collected[k] = count(sc[k], 0);
+    for (k in su) if (own(su, k) && defOf(k)) g.stats.upgrades[k] = count(su[k], 0);
+    g.stats.built = count(st.built, 0);
+
+    var q = isObj(s.quests) ? s.quests : {}, done = Array.isArray(q.done) ? q.done : [], act = Array.isArray(q.active) ? q.active : [];
+    done.forEach(function (id) { if (typeof id === 'string' && questDef(id) && g.quests.done.indexOf(id) < 0) g.quests.done.push(id); });
+    for (i = 0; i < act.length && g.quests.active.length < MAX_ACTIVE; i++) {
+      var a = act[i], d = isObj(a) && typeof a.id === 'string' ? questDef(a.id) : null;
+      if (!d || !knownKind(d.need) || g.quests.done.indexOf(a.id) >= 0 || activeQuest(g, a.id)) continue;
+      if (d.after && g.quests.done.indexOf(d.after) < 0) continue;
+      var c = counter(g, d.need), e = { id: a.id, base: Math.min(c, count(a.base, c)) };
+      if (a.told) e.told = 1;
+      g.quests.active.push(e);
+    }
+    return g;
+  }
+
+  function loadBuilding(g, r) {
+    var def = typeof r.type === 'string' ? defOf(r.type) : null;
+    if (!def || blocked(g, def.w, def.h, r.x, r.y)) return null;
+    var b = { id: 0, type: r.type, x: r.x, y: r.y, lvl: clamp(count(r.lvl, 1), 1, def.levels.length), state: 'idle', t0: g.now, t1: g.now };
+    if (r.flip) b.flip = r.flip === true ? true : 1;
+    var lv = lvOf(b), auto = isAuto(def, lv), works = auto || (isManual(def) && hasKeys(lv.out));
+    if (works && isInt(r.held) && r.held >= 1) b.held = Math.min(r.held, b.lvl);
+    if (auto && isNum(r.prog) && r.prog > 0) b.prog = Math.min(r.prog, 1);
+    var st = r.state;
+    if (st === 'building' || (st === 'upgrading' && b.lvl < def.levels.length) || (st === 'busy' && works)) {
+      b.state = st;
+      if (st !== 'upgrading') { delete b.held; delete b.prog; }
+      var d = duration(b);
+      b.t1 = isNum(r.t1) ? Math.round(clamp(r.t1, -MAX_TIME, g.now + d)) : g.now + d;
+      b.t0 = b.t1 - d;
+    } else if (st === 'ready' && works) { b.state = 'ready'; delete b.prog; }
+    else settle(b, g.now);
+    if (!timed(b) && isNum(r.t0) && isNum(r.t1)) { // when it last finished; only for show
+      b.t1 = Math.round(clamp(r.t1, -MAX_TIME, g.now));
+      b.t0 = Math.round(clamp(r.t0, -MAX_TIME, b.t1));
+    }
+    return b;
+  }
+  function homes(g) { return g.buildings.filter(function (b) { return defOf(b.type).cat === 'home'; }).length; }
+  // A town with no home can never earn again, so a damaged save gets its first one back.
+  function rescueHome(g) {
+    var first = D().START.buildings.filter(function (b) { return defOf(b.type) && defOf(b.type).cat === 'home'; })[0];
+    if (!first) return;
+    var def = defOf(first.type), spots = [[first.x, first.y]], n = D().GRID, i, b;
+    for (i = 0; i < n * n; i++) spots.push([i % n, Math.floor(i / n)]);
+    for (i = 0; i < spots.length; i++) if (!blocked(g, def.w, def.h, spots[i][0], spots[i][1])) {
+      b = loadBuilding(g, { type: first.type, x: spots[i][0], y: spots[i][1] });
+      b.id = g.nextId++;
+      g.buildings.push(b);
+      return;
+    }
+  }
+
+  function create(save, now) {
+    if (!isNum(now)) now = 0;
+    var usable = isObj(save) && (save.v == null || Number(save.v) === 2) && (Array.isArray(save.buildings) || isNum(save.coins) || isNum(save.xp));
+    var g = load(usable ? save : null, Math.round(now));
+    advance(g, now);
+    refreshQuests(g);
+    return g;
+  }
+  function serialize(g) {
+    return JSON.parse(JSON.stringify({
+      v: 2, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
+      plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats
+    }));
+  }
+  function tick(g, now) { advance(g, now); refreshQuests(g); }
+
+  // ---------- building ----------
+  function canPlace(g, type, x, y, ignoreId) {
+    if (type === 'road') return canRoad(g, x, y);
+    var def = defOf(type), why;
+    if (!def) return fail('Nobody knows how to paint that.');
+    if (ignoreId == null) {
+      if (g.level < (def.unlock || 1)) return fail('Reach level ' + def.unlock + ' to paint this.');
+      if (def.max != null && g.buildings.filter(function (b) { return b.type === type; }).length >= def.max)
+        return fail('The town has room for only ' + def.max + ' of these.');
+    }
+    why = blocked(g, def.w, def.h, x, y, ignoreId) || (ignoreId == null ? shortOf(g, def.cost) : '');
+    return why ? fail(why) : { ok: true, why: '' };
+  }
+  function place(g, type, x, y, now) {
+    if (type === 'road') return setRoad(g, x, y);
+    var c = canPlace(g, type, x, y);
+    // Something finishing right now may pay for it or unlock it.
+    if (!c.ok) { tick(g, now); c = canPlace(g, type, x, y); if (!c.ok) return c; } else advance(g, now);
+    var b = { id: g.nextId++, type: type, x: x, y: y, lvl: 1, state: 'building', t0: 0, t1: 0 };
+    pay(g, defOf(type).cost);
+    begin(b, 'building', g.now);
+    g.buildings.push(b);
+    tick(g, g.now);
+    return { ok: true, why: '', b: b };
+  }
+  function canRoad(g, x, y) {
+    if (inGrid(x, y) && own(g.roads, key(x, y))) return fail('There is already a road here.');
+    var why = blocked(g, 1, 1, x, y) || shortOf(g, { coins: D().ROAD_COST || 0 });
+    return why ? fail(why) : { ok: true, why: '' };
+  }
+  function setRoad(g, x, y) {
+    var c = canRoad(g, x, y);
+    if (!c.ok) return c;
+    pay(g, { coins: D().ROAD_COST || 0 });
+    g.roads[key(x, y)] = 1;
+    refreshQuests(g);
+    return c;
+  }
+  function clearRoad(g, x, y) {
+    if (!own(g.roads, key(x, y))) return fail('There is no road here.');
+    delete g.roads[key(x, y)];
+    return { ok: true, why: '' };
+  }
+  function move(g, id, x, y) {
+    var b = byId(g, id);
+    if (!b) return fail('That building is gone.');
+    var c = canPlace(g, b.type, x, y, id);
+    if (c.ok) { b.x = x; b.y = y; }
+    return c;
+  }
+  function remove(g, id) {
+    var b = byId(g, id), def = b && defOf(b.type);
+    if (!b) return fail('That building is gone.');
+    if (def.cat === 'home' && homes(g) <= 1) return fail('The last home must stay.');
+    var coins = Math.floor(((def.cost && def.cost.coins) || 0) / 2);
+    g.buildings.splice(g.buildings.indexOf(b), 1);
+    add(g, 'coins', coins);
+    refreshQuests(g);
+    return { ok: true, why: '', refund: { coins: coins } };
+  }
+
+  // ---------- running ----------
+  function clockText(ms) {
+    var s = Math.max(1, Math.ceil(ms / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60);
+    return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's';
+  }
+  function busyWhy(g, b) {
+    if (paused(g, b)) return 'This needs a road beside it.';
+    var left = clockText(b.t1 - g.now);
+    return b.state === 'building' ? 'Still being painted: ' + left + ' left.'
+      : b.state === 'upgrading' ? 'Being repainted: ' + left + ' left.' : 'Busy: ' + left + ' left.';
+  }
+  function startCheck(g, b) {
+    if (timed(b)) return fail(busyWhy(g, b), paused(g, b) ? 'noroad' : 'busy');
+    if (b.state === 'ready') return fail('Collect what is ready first.', 'ready');
+    var lv = lvOf(b), why;
+    if (!isManual(defOf(b.type)) || !hasKeys(lv.out)) return fail('It simply looks lovely.', 'nothing');
+    if (!onRoad(g, b)) return fail('This needs a road beside it.', 'noroad');
+    if (!isStaffed(g, b)) return fail('Not enough residents to work here. Build more homes.', 'nowork');
+    why = shortOf(g, lv.in);
+    return why ? fail(why, 'goods') : { ok: true, why: '' };
+  }
+  function act(g, id, now) {
+    tick(g, now);
+    var b = byId(g, id);
+    if (!b) return fail('That building is gone.');
+    if (b.state === 'ready') {
+      var gain = outputOf(g, b), lv = lvOf(b, b.held || b.lvl), k;
+      grant(g, gain);
+      for (k in gain) g.stats.collected[k] = Math.min(BIG, (g.stats.collected[k] || 0) + gain[k]);
+      delete b.held;
+      settle(b, g.now);
+      emit(g, { type: 'collect', b: b, gain: gain, xp: lv.cycleXp || 0 });
+      addXp(g, lv.cycleXp);
+      tick(g, g.now);
+      return { ok: true, why: '', kind: 'collect', gain: gain };
+    }
+    var c = startCheck(g, b);
+    if (!c.ok) return c;
+    pay(g, lvOf(b).in);
+    begin(b, 'busy', g.now);
+    tick(g, g.now);
+    return { ok: true, why: '', kind: 'start' };
+  }
+
+  function upgradeCheck(g, b) {
+    var lv = lvOf(b), auto = isAuto(defOf(b.type), lv), why;
+    if (b.lvl >= defOf(b.type).levels.length) return fail('Already at its finest.');
+    if (b.state === 'building' || b.state === 'upgrading') return fail(busyWhy(g, b));
+    if (b.state === 'busy' && !auto) return fail('Wait for the work here to finish.');
+    why = shortOf(g, lv.upCost);
+    return why ? fail(why) : { ok: true, why: '' };
+  }
+  function upgrade(g, id, now) {
+    tick(g, now);
+    var b = byId(g, id);
+    if (!b) return fail('That building is gone.');
+    var c = upgradeCheck(g, b);
+    if (!c.ok) return c;
+    pay(g, lvOf(b).upCost);
+    // Finished goods and half-run timers wait out the work and come back afterwards.
+    if (b.state === 'ready') b.held = b.held || b.lvl;
+    else if (b.state === 'busy' && g.now > b.t0) b.prog = b.t1 > b.t0 ? clamp((g.now - b.t0) / (b.t1 - b.t0), 0, 1) : 0;
+    begin(b, 'upgrading', g.now);
+    tick(g, g.now);
+    return c;
+  }
+  function skipCost(b, now) {
+    if (!timed(b) || !(b.t1 > now)) return 0;
+    return Math.max(1, Math.ceil((b.t1 - now) / 1000 / (D().SKIP_SEC_PER_INK || 60)));
+  }
+  function skip(g, id, now) {
+    tick(g, now);
+    var b = byId(g, id);
+    if (!b) return fail('That building is gone.');
+    if (!timed(b)) return fail('There is nothing to hurry here.');
+    if (paused(g, b)) return fail('This needs a road beside it.', 'noroad');
+    var cost = skipCost(b, g.now), why = shortOf(g, { ink: cost });
+    if (why) return fail(why);
+    add(g, 'ink', -cost);
+    b.t0 -= b.t1 - g.now;
+    b.t1 = g.now;
+    tick(g, g.now);
+    return { ok: true, why: '', cost: cost };
+  }
+
+  // ---------- land ----------
+  function plotInfo(g, p) {
+    var n = perSide(), r = { owned: false, adjacent: false, cost: { coins: 0 }, level: 1, ok: false, why: '' };
+    if (!isInt(p) || p < 0 || p >= n * n) { r.why = 'There is no land there.'; return r; }
+    r.owned = owned(g, p);
+    var px = p % n;
+    r.adjacent = (px > 0 && owned(g, p - 1)) || (px < n - 1 && owned(g, p + 1)) || owned(g, p - n) || owned(g, p + n);
+    if (r.owned) { r.why = 'This land is already yours.'; return r; }
+    r.cost = D().plotCost(g.plots.length) || {};
+    r.level = D().plotLevel(g.plots.length) || 1;
+    r.why = !r.adjacent ? 'Only land beside your own can be bought.'
+      : g.level < r.level ? 'Reach level ' + r.level + ' to buy this land.' : shortOf(g, r.cost);
+    r.ok = !r.why;
+    return r;
+  }
+  function buyPlot(g, p) {
+    var i = plotInfo(g, p);
+    if (!i.ok) return fail(i.why);
+    pay(g, i.cost);
+    g.plots.push(p);
+    refreshQuests(g);
+    return { ok: true, why: '' };
+  }
+
+  // ---------- quests and views ----------
+  function claimQuest(g, qid, now) {
+    tick(g, now);
+    var a = activeQuest(g, qid);
+    if (!a) return fail(g.quests.done.indexOf(qid) >= 0 ? 'That thank-you is already yours.' : 'Nobody has asked for that yet.');
+    if (!questInfo(g, qid).ok) return fail('That is not finished yet.');
+    var r = questDef(qid).reward || {};
+    g.quests.active.splice(g.quests.active.indexOf(a), 1);
+    g.quests.done.push(qid);
+    grant(g, r);
+    emit(g, { type: 'quest', id: qid, state: 'claimed', reward: r });
+    addXp(g, r.xp);
+    refreshQuests(g);
+    return { ok: true, why: '', reward: r };
+  }
+  function info(g) {
+    var T = D().LEVEL_XP, top = g.level >= T.length, lo = T[g.level - 1], need = top ? 0 : T[g.level] - lo;
+    return {
+      pop: sumOf(g, 'pop'), jobs: totalJobs(g), charm: sumOf(g, 'charm'),
+      xpInto: g.xp - lo, xpNeed: need   // xpNeed is 0 at the top level
+    };
+  }
+  function buildingInfo(g, b, now) {
+    var up = upgradeCheck(g, b), t = isNum(now) && !paused(g, b) ? now : g.now, on = timed(b);
+    return {
+      def: defOf(b.type), lv: lvOf(b), staffed: isStaffed(g, b), onRoad: onRoad(g, b),
+      charmPct: charmPct(g, b), outNow: outputOf(g, b),
+      left: on ? clamp(b.t1 - t, 0, b.t1 - b.t0) : 0,                                   // ms
+      pct: on ? (b.t1 > b.t0 ? clamp((t - b.t0) / (b.t1 - b.t0), 0, 1) : 1) : b.state === 'ready' ? 1 : 0, // 0..1
+      canUpgrade: up.ok, why: up.why, start: startCheck(g, b)
+    };
+  }
+  function drain(g) { var e = g.events; g.events = []; return e; }
+
+  window.SUMI.Sim = {
+    create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
+    act: act, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
+    claimQuest: claimQuest, info: info, buildingInfo: buildingInfo, questInfo: questInfo, at: at, drain: drain
+  };
+})();

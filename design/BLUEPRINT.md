@@ -1,0 +1,125 @@
+# Sumi no Machi: city-builder blueprint
+
+An original ink-wash town builder. Genre: casual city builder (homes, jobs, timers,
+quests, levels, land expansion). All names, characters, art, sound, quests and layouts
+are our own. Never imitate the names, characters, art or level layouts of an existing game.
+
+Fantasy: a flood washed the ink from a mountain town. You hold the brush. Paint it back,
+one street at a time, and its people return.
+
+No real-money purchases, ads, network calls, external assets, fonts or libraries.
+Must run by double-clicking `index.html` (file://), so: classic `<script>` tags, NO ES modules, no fetch.
+Must work with touch and mouse, from 360x640 to 1920x1080.
+
+## Core loop
+1. Paint roads and homes. Homes bring residents and pay coins on a timer; tap to collect.
+2. Residents staff workshops. Tap to start a job, wait, tap to collect goods.
+3. Shops turn goods into larger sums of coins (start, wait, collect).
+4. Quests from townspeople and XP give levels, which unlock buildings.
+5. Buy neighbouring land plots, upgrade buildings, add decorations (charm raises nearby home income).
+Session one: the first reward within 20 seconds, level 2 within about 3 minutes, level 5 within about 25.
+
+## Files and owners
+| File | Owner | Global |
+|---|---|---|
+| `js/data.js` | economy designer | `SUMI.DATA` |
+| `js/sim.js` | gameplay programmer | `SUMI.Sim` |
+| `js/art.js` | technical artist | `SUMI.Art` |
+| `js/ui.js`, `css/ui.css` | UI programmer | `SUMI.UI` |
+| `js/audio.js`, `js/main.js`, `index.html` | integrator (lead) | `SUMI.Audio`, `SUMI.Main` |
+
+Each file is an IIFE beginning `window.SUMI = window.SUMI || {};`. Edit only files you own.
+`old`: the original single-file game is `index.html` right now; read it for the ink look.
+
+## Coordinates
+Grid 24x24 tiles, integer x,y. Building occupies x..x+w-1, y..y+h-1; (x,y) is its top (north) tile.
+Tile (x,y) CENTRE in world px: `wx=(x-y)*32, wy=(x+y)*16`. Tile is a diamond 64 wide, 32 high.
+Land is 16 plots of 6x6 tiles: plot index `p = floor(x/6) + 4*floor(y/6)`. Start owned: plots 5 and 9
+(x 6..11, y 6..17).
+
+## Building ids (fixed) `id: footprint, category`
+homes: `hut` 1x1, `machiya` 2x2, `rowhouse` 2x2, `manor` 3x3
+work: `paddy` 2x2, `woodyard` 2x2, `teafield` 2x2, `weaver` 2x2
+shop: `noodle` 1x1, `teahouse` 2x2, `kimono` 2x2, `market` 3x3
+deco: `pine` 1x1, `sakura` 1x1, `lantern` 1x1, `well` 1x1, `pond` 2x2, `garden` 2x2
+landmark: `torii` 2x1, `shrine` 3x3, `pagoda` 3x3
+path: `road` 1x1 (stored separately, not as a building)
+Goods ids: `rice`, `wood`, `tea`, `cloth`.
+Character ids: `keeper` (old lamp keeper), `carpenter`, `teamaster`, `child`, `monk`. Give them original names.
+
+## SUMI.DATA
+```
+GRID:24, PLOT:6, ROAD_COST:<coins>,
+START:{coins, ink, goods:{rice,wood,tea,cloth}, plots:[5,9], roads:[[x,y],...], buildings:[{type,x,y}]},
+GOODS:{rice:{name,kanji,color}, ...},
+BUILDINGS:{ id:{ name, kanji, cat, w, h, cost:{coins?,ink?,rice?,wood?,tea?,cloth?}, buildSec, unlock:<level>,
+   xp:<on completion>, max:<count limit or null>, needsRoad:bool, desc,
+   levels:[ { pop?, jobs?, out?:{coins|good:n}, in?:{good:n}, cycleSec?, cycleXp?, charm?, radius?,
+              upCost?, upSec? } ] } },       // levels[0] = level 1. upCost/upSec = price to reach the NEXT level
+LEVEL_XP:[0, ...],                         // LEVEL_XP[n-1] = total xp to be level n, at least 15 levels
+LEVEL_REWARD:function(level)->{coins,ink},
+plotCost:function(ownedCount)->{coins}, plotLevel:function(ownedCount)->minLevel,
+SKIP_SEC_PER_INK:<seconds one ink drop skips>,
+CHARACTERS:{id:{name, role, kanji}},
+QUESTS:[ {id, who, title, text, done, need:{kind, target?, n}, reward:{coins?,ink?,xp?}, unlock:<level>, after:<questId|null>} ]
+```
+`ink` is a scarce currency EARNED only from levels, quests and landmarks. Never sold.
+Quest kinds: `build`(target id, count existing finished), `collect`(target good or 'coins', amount gained since quest became active),
+`road`(tiles existing), `pop`(total), `level`, `plots`(owned), `upgrade`(target id or null, upgrades done since active), `charm`(total).
+
+Homes: automatic cycle, no `in`, out is coins, stops when ready until collected. Work/shop: manual start each cycle.
+Jobs: work/shop use `jobs` residents while they exist and are finished; if total jobs > pop, the newest ones are unstaffed and cannot start.
+
+## SUMI.Sim (pure logic: no DOM, no Date.now; every time is `now` in ms, passed in)
+```
+Sim.create(saveObjOrNull, now) -> g      Sim.serialize(g) -> plain JSON object (v:2)
+g: { coins, ink, goods, xp, level, plots:[], roads:Set-like {"x,y":1}, buildings:[b], quests:{active:[{id,base}],done:[]}, stats }
+b: { id, type, x, y, lvl, state:'building'|'upgrading'|'idle'|'busy'|'ready', t0, t1, flip? }   // t0..t1 = current timer
+Sim.tick(g, now)                          // completes timers, activates quests; correct after long absences
+Sim.canPlace(g,type,x,y,ignoreId?) -> {ok, why}       Sim.place(g,type,x,y,now) -> {ok, why, b}
+Sim.setRoad(g,x,y) / Sim.clearRoad(g,x,y) -> {ok,why}
+Sim.act(g,id,now) -> {ok, why, kind:'collect'|'start', gain?}   // the tap action
+Sim.move(g,id,x,y) Sim.remove(g,id) (refund half the coins) Sim.upgrade(g,id,now) Sim.skip(g,id,now) (ink)
+Sim.skipCost(b,now) Sim.buyPlot(g,p) Sim.plotInfo(g,p) -> {owned, adjacent, cost, level, ok, why}
+Sim.claimQuest(g,questId,now) -> {ok,reward}
+Sim.info(g) -> {pop, jobs, charm, xpInto, xpNeed}      Sim.buildingInfo(g,b,now) -> {def, lv, staffed, onRoad, charmPct, outNow, left, pct, canUpgrade, why}
+Sim.questInfo(g,qid) -> {have, need, ok}
+Sim.at(g,x,y) -> b|null                   Sim.drain(g) -> events since last call
+```
+events: `{type:'done'|'ready'|'level'|'quest'|'collect'|'unlock', ...}` (`level` has level and reward; `collect` has b and gain).
+`why` is a short player-facing sentence. Every failure leaves state unchanged. Loading must tolerate corrupt or partial saves.
+
+## SUMI.Art (draws into a given 2D context; no DOM besides offscreen canvases)
+```
+Art.PAL                                        // colours
+Art.paper(ctx,w,h)                             // screen-space backdrop with mountains
+Art.drawTile(ctx,wx,wy,kind,seed,mask)         // kind 'land'|'locked'|'road'; mask bits N=1(y-1) E=2(x+1) S=4(y+1) W=8(x-1)
+Art.sprite(type,lvl,scale) -> {canvas, ax, ay, w, h}   // cached. (ax,ay) in WORLD px is the offset from the sprite's
+                                               // top-left to the centre of the building's NORTH tile (x,y); w,h world px
+Art.site(w,h,scale) -> same shape              // scaffolding shown while building
+Art.drawPerson(ctx,wx,wy,phase,kind,dir)       // small walking figure, kinds 0..4
+Art.drawBubble(ctx,wx,wy,kind,t)               // kind 'coins'|goodId|'idle'|'nowork'|'noroad' ; bobbing bubble above a building
+Art.glow(ctx,wx,wy,r,a)                        // warm window/lantern light at night
+Art.icon(type,size) -> canvas                  Art.portrait(charId,size) -> canvas
+Art.LIGHTS:{type:[[dx,dy]...]}                 // light positions in world px from the north tile centre
+```
+Readability is the top art requirement. Every building needs an opaque paper-coloured body beneath its ink so that
+whatever is behind it is hidden, must stay inside its footprint apart from height, and must be recognisable at 50% zoom
+by silhouette plus ONE muted accent colour. Keep the brush character (tapered strokes, dry bristles). Levels 1-3 look visibly different.
+
+## SUMI.UI (DOM overlay)
+```
+UI.init(root, api)   UI.update(g, now)   // called about 5 times a second, must be cheap and must not rebuild open panels needlessly
+UI.toast(text)       UI.select(b|null)   // opens or closes the building card
+UI.levelUp(level, reward, unlockedIds)   UI.setMode({mode:'normal'|'place'|'road'|'erase'|'move', type?, valid?, why?})
+UI.offline(summary)  // {seconds, ready}
+UI.plot(p, info)     // land purchase dialog
+api: { act(id), upgrade(id), skip(id), remove(id), startMove(id), startPlace(type), startRoad(), startErase(),
+       confirmPlace(), cancelMode(), claimQuest(id), buyPlot(p), toggleMute()->bool, toggleAscii()->bool, resetGame(), focusQuest(id), now(), game() }
+```
+Layout: top bar (level + XP ring, coins, ink, residents/jobs, goods), quest scrolls at the left, bottom bar (Build, Road, Erase, Quests, Menu),
+build drawer with category tabs, building card, confirm/cancel buttons while placing. Touch targets at least 44px. Escape closes things.
+The overlay root has pointer-events:none; only controls take input.
+
+## Ink edition
+This folder is a separate version of the game with its own save (`sumi-no-machi-ink-v1`). `js/ink.js` loads after `js/art.js` and replaces `Art.sprite` (4th argument: variant), `site`, `icon` for buildings and `drawPerson`. It adds `Art.ready` (promise), `Art.ground(canvas, box, scale, game)` and `Art.lamps(type, lvl)`. Pictures live in `js/ink-sprites.js` as data URIs, because image files opened from disk would block pixel reads. Repaint with `python tools/bake.py [names]`.

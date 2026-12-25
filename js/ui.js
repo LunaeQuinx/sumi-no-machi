@@ -1,0 +1,680 @@
+/* Sumi no Machi: DOM overlay (SUMI.UI). Reads SUMI.DATA, SUMI.Sim and SUMI.Art lazily.
+   All game text goes in through textContent; innerHTML is used only for the constant icons below. */
+window.SUMI = window.SUMI || {};
+(function () {
+  'use strict';
+
+  let root, api, G = null, T = 0;
+  let mode = { mode: 'normal' };
+  const E = {};                       // long-lived elements
+  const D = () => SUMI.DATA || {};
+  const defOf = id => (D().BUILDINGS || {})[id] || null;
+  const GOODS = ['rice', 'wood', 'tea', 'cloth'];
+  const CATS = [['home', 'Homes'], ['work', 'Work'], ['shop', 'Shops'], ['deco', 'Decor'], ['landmark', 'Landmarks']];
+  const catOf = d => { const c = String(d.cat || ''); return /^home/.test(c) ? 'home' : c; };
+
+  /* ---------- constant icons ---------- */
+  const S = (body, vb) => '<svg viewBox="0 0 ' + (vb || '24 24') + '" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
+  const ICON = {
+    coins: S('<circle cx="12" cy="12" r="9" fill="#d9b35c"/><rect x="9" y="9" width="6" height="6" fill="#f6f0e3"/>'),
+    ink: S('<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" fill="currentColor"/>'),
+    pop: S('<circle cx="12" cy="7" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8"/>'),
+    xp: S('<path d="M12 3l2.700 5.800 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.800z"/>'),
+    rice: S('<path d="M12 21V7M12 7c-3 0-4-2-4-4 3 0 4 2 4 4zM12 7c3 0 4-2 4-4-3 0-4 2-4 4zM12 13c-4 0-5-2-5-4 3 0 5 1 5 4zM12 13c4 0 5-2 5-4-3 0-5 1-5 4z"/>'),
+    wood: S('<circle cx="7" cy="14" r="4"/><path d="M7 10h11a4 4 0 0 1 0 8H7M7 14h.010"/>'),
+    tea: S('<path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 11h2a2 2 0 0 1 0 5h-2M8 3v3M13 3v3"/>'),
+    cloth: S('<path d="M5 4h14v13H5zM5 8h14M5 17l2 4 2.500-4 2.500 4 2.500-4 2.500 4 2-4"/>'),
+    build: S('<path d="M2 11c4-1 7-4 10-7 3 3 6 6 10 7M5 11v9h14v-9M10 20v-5h4v5"/>'),
+    road: S('<path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/>'),
+    erase: S('<path d="M9 20l-6-6L14 3l7 7-10 10zM8 9l7 7M9 20h12"/>'),
+    quests: S('<path d="M6 4h12v16H6zM3 4h18M3 20h18M9 9h6M9 13h6"/>'),
+    menu: S('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    close: S('<path d="M6 6l12 12M18 6L6 18"/>'),
+    lock: S('<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    land: S('<path d="M12 5l10 6-10 6-10-6zM12 9v4M10 11h4"/>')
+  };
+
+  /* ---------- small DOM helpers: every setter is a no-op when nothing changed ---------- */
+  function h(tag, cls, ...kids) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  }
+  function icon(name) { const s = h('span', 'sm-i'); s.innerHTML = ICON[name] || ''; return s; }
+  function txt(e, v) { v = String(v); if (e._t !== v) { e._t = v; e.textContent = v; } }
+  function show(e, on) { on = !!on; if (e.hidden === on) e.hidden = !on; }
+  function cls(e, c, on) { on = !!on; if (e.classList.contains(c) !== on) e.classList.toggle(c, on); }
+  function attr(e, k, v) { v = String(v); if (e.getAttribute(k) !== v) e.setAttribute(k, v); }
+  function css(e, k, v) { const m = e._c || (e._c = {}); if (m[k] !== v) { m[k] = v; e.style.setProperty(k, v); } }
+  function btn(c, fn, ...kids) {
+    const b = h('button', 'sm-b ' + (c || ''), ...kids);
+    b.type = 'button';
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function closeBtn(fn) { const b = btn('sm-x', fn, icon('close')); b.setAttribute('aria-label', 'Close'); return b; }
+  function kanji(k, c) { const s = h('span', 'sm-kanji ' + (c || ''), k || ''); s.lang = 'ja'; s.setAttribute('aria-hidden', 'true'); return s; }
+  // Buttons that cannot be used stay tappable, so a tap can say why.
+  function off(b, on) { attr(b, 'aria-disabled', on ? 'true' : 'false'); }
+  const isOff = b => b.getAttribute('aria-disabled') === 'true';
+
+  // Art may hand back one cached canvas, so copy it: a DOM node can only be in one place.
+  function art(fn, id, px, fallback) {
+    const c = h('canvas', 'sm-art');
+    c.setAttribute('aria-hidden', 'true');
+    c.style.width = c.style.height = px + 'px';
+    const s = Math.round(px * Math.min(3, Math.max(1, window.devicePixelRatio || 1)));
+    c.width = c.height = s;
+    const x = c.getContext('2d');
+    try {
+      const src = SUMI.Art[fn](id, s), k = Math.min(s / src.width, s / src.height);
+      x.drawImage(src, (s - src.width * k) / 2, (s - src.height * k) / 2, src.width * k, src.height * k);
+    } catch (err) {
+      x.fillStyle = '#1a1712'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = Math.round(s * .55) + 'px serif'; x.fillText((fallback || '墨').charAt(0), s / 2, s / 2);
+    }
+    return c;
+  }
+  const bIcon = (id, px) => art('icon', id, px, (defOf(id) || {}).kanji);
+  const portrait = (id, px) => art('portrait', id, px, ((D().CHARACTERS || {})[id] || {}).kanji);
+
+  /* ---------- words and numbers ---------- */
+  function fmt(n) {
+    n = Math.floor(Number(n) || 0);
+    if (n >= 1e6) return (Math.floor(n / 1e4) / 100) + 'M';
+    if (n >= 1e5) return Math.floor(n / 1e3) + 'k';
+    return String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  }
+  function dur(s) {
+    s = Math.max(0, Math.ceil(Number(s) || 0));
+    if (s < 60) return s + 's';
+    const m = Math.floor(s / 60), H = Math.floor(m / 60);
+    if (H >= 24) return Math.floor(H / 24) + 'd ' + (H % 24) + 'h';
+    if (H) return H + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '');
+    return m + 'm' + (s % 60 ? ' ' + (s % 60) + 's' : '');
+  }
+  function resName(k, n) {
+    if (k === 'coins') return n === 1 ? 'coin' : 'coins';
+    if (k === 'ink') return 'ink';
+    if (k === 'xp') return 'XP';
+    const g = (D().GOODS || {})[k];
+    return g ? String(g.name).toLowerCase() : k;
+  }
+  const have = (g, k) => (k === 'coins' || k === 'ink' ? g[k] : (g.goods || {})[k]) || 0;
+  const pairs = o => typeof o === 'number' ? [['coins', o]] : Object.keys(o || {}).filter(k => o[k] > 0).map(k => [k, o[k]]);
+  const list = o => pairs(o).map(p => fmt(p[1]) + ' ' + resName(p[0], p[1])).join(' and ');
+  function lack(cost, g) {
+    const m = pairs(cost).filter(p => have(g, p[0]) < p[1]).map(p => {
+      const n = Math.ceil(p[1] - have(g, p[0]));
+      return fmt(n) + ' more ' + resName(p[0], n);
+    });
+    return m.length ? 'Need ' + m.join(' and ') : '';
+  }
+  function maker(good) {
+    const B = D().BUILDINGS || {};
+    const id = Object.keys(B).find(i => ((B[i].levels || [])[0] || {}).out && B[i].levels[0].out[good]);
+    return id ? B[id].name : '';
+  }
+  function amounts(o, sign) {
+    const w = h('span', 'sm-amts');
+    for (const p of pairs(o)) {
+      const a = h('span', 'sm-amt', icon(p[0]), (sign || '') + fmt(p[1]) + ' ' + resName(p[0], p[1]));
+      w.append(a);
+    }
+    return w;
+  }
+  function costRow(cost) {
+    const el = h('span', 'sm-amts'), items = pairs(cost).map(p => {
+      const a = h('span', 'sm-amt', icon(p[0]), fmt(p[1]) + ' ' + resName(p[0], p[1]));
+      el.append(a); return [p, a];
+    });
+    if (!items.length) el.append(h('span', 'sm-amt', 'Free'));
+    return { el, update(g) { for (const i of items) cls(i[1], 'sm-short', have(g, i[0][0]) < i[0][1]); } };
+  }
+  function gives(d, lv) {
+    const out = [];
+    if (lv.pop) out.push('+' + lv.pop + (lv.pop === 1 ? ' resident' : ' residents'));
+    if (pairs(lv.out).length) out.push(list(lv.out) + (lv.cycleSec ? ' every ' + dur(lv.cycleSec) : ''));
+    if (lv.charm) out.push('+' + lv.charm + ' charm' + (lv.radius ? ': homes within ' + lv.radius + ' tiles earn ' + lv.charm + '% more' : ''));
+    return out;
+  }
+  function needs(d, lv) {
+    const out = [];
+    if (lv.jobs) out.push(lv.jobs + (lv.jobs === 1 ? ' worker' : ' workers'));
+    if (pairs(lv.in).length) out.push(list(lv.in) + ' each time');
+    if (d.needsRoad) out.push('a road');
+    return out;
+  }
+  function goal(q) {
+    const n = q.need || {}, t = n.target, d = t && defOf(t);
+    switch (n.kind) {
+      case 'build': return n.n > 1 ? 'Build ' + n.n + ' of: ' + (d ? d.name : t) : 'Build: ' + (d ? d.name : t);
+      case 'collect': return 'Collect ' + fmt(n.n) + ' ' + resName(t || 'coins', n.n);
+      case 'road': return 'Paint roads: ' + n.n + ' tiles in all';
+      case 'pop': return 'Reach ' + n.n + ' residents';
+      case 'level': return 'Reach level ' + n.n;
+      case 'plots': return 'Own ' + n.n + ' plots of land';
+      case 'upgrade': return 'Upgrade ' + (d ? d.name : 'any building') + (n.n > 1 ? ' ' + n.n + ' times' : '');
+      case 'charm': return 'Reach ' + n.n + ' charm in total';
+    }
+    return q.title;
+  }
+  function tell(r) { if (r && r.ok === false && r.why) toast(r.why); return r; }
+
+  /* ---------- toast ---------- */
+  let toastTimer = 0;
+  function toast(t) {
+    if (!root || !t) return;
+    t = String(t);
+    E.toast.textContent = t;
+    E.toast.classList.add('sm-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => E.toast.classList.remove('sm-on'), 2200 + t.length * 35);
+  }
+
+  /* ---------- top bar ---------- */
+  function buildTop() {
+    const R = 20;
+    const ring = h('span', 'sm-ring');
+    ring.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="' + R + '" class="t"/>' +
+      '<circle cx="24" cy="24" r="' + R + '" class="p" pathLength="100" stroke-dasharray="0 200"/></svg>';
+    E.ringP = ring.querySelector('.p');
+    E.lvl = h('b'); ring.append(E.lvl);
+    E.xp = h('span', 'sm-v'); E.ink = h('span', 'sm-v'); E.coins = h('span', 'sm-v');
+    E.pop = h('span', 'sm-v'); E.free = h('span', 'sm-sub');
+    const stat = (c, ic, label, fn, ...v) => btn('sm-stat ' + c, fn, ic, h('span', 'sm-two', h('span', 'sm-l', label), h('span', 'sm-vs', ...v)));
+    const goods = h('div', 'sm-goods');
+    E.goods = {};
+    for (const k of GOODS) {
+      const i = icon(k), v = h('b'), gd = (D().GOODS || {})[k] || {};
+      if (gd.color) i.style.color = gd.color;
+      E.goods[k] = v;
+      goods.append(h('span', 'sm-good', i, h('span', '', gd.name || k), v));
+    }
+    E.top = h('div', 'sm-top',
+      stat('sm-level', ring, 'Level', () => {
+        const i = info(); toast(i && !i.maxed && i.xpNeed ? fmt(i.xpNeed - i.xpInto) + ' more XP to level ' + (G.level + 1) + '. Build, collect and finish quests.' : 'You have reached the highest level.');
+      }, E.xp),
+      stat('', icon('coins'), 'Coins', () => toast('Coins pay for buildings and land. Collect them from homes and shops.'), E.coins),
+      stat('', icon('ink'), 'Ink', () => toast('Ink finishes a timer at once. You earn it from levels, quests and landmarks.'), E.ink),
+      stat('', icon('pop'), 'Residents', () => {
+        const i = info(); if (i) toast(i.pop + ' residents, ' + i.jobs + ' jobs, ' + (i.charm || 0) + ' charm. Homes bring residents; work and shops need them.');
+      }, E.pop, E.free),
+      goods);
+  }
+  function info() { return G && SUMI.Sim ? SUMI.Sim.info(G) : null; }
+  function updateTop() {
+    const i = info(); if (!i) return;
+    txt(E.lvl, G.level);
+    const max = i.maxed || !(i.xpNeed > 0);
+    txt(E.xp, max ? 'Max' : fmt(i.xpInto) + '/' + fmt(i.xpNeed));
+    attr(E.ringP, 'stroke-dasharray', (max ? 100 : Math.max(0, Math.min(100, Math.floor(100 * i.xpInto / i.xpNeed)))) + ' 200');
+    txt(E.coins, fmt(G.coins)); txt(E.ink, fmt(G.ink));
+    txt(E.pop, fmt(i.pop));
+    const f = i.pop - i.jobs;
+    txt(E.free, f >= 0 ? f + ' free' : -f + ' short'); cls(E.free, 'sm-warn', f < 0);
+    for (const k of GOODS) {
+      const n = (G.goods || {})[k] || 0;                  // four of these share one 360px row
+      txt(E.goods[k], n >= 1000 && n < 1e5 ? Math.floor(n / 100) / 10 + 'k' : fmt(n));
+    }
+  }
+
+  /* ---------- quests: side scrolls and the full panel ---------- */
+  const side = new Map(), full = new Map();
+  const questDef = id => (D().QUESTS || []).find(q => q.id === id);
+  let claimLock = 0;
+  function claim(id) {
+    if (Date.now() < claimLock) return;     // the next scroll may slide under a double tap
+    claimLock = Date.now() + 400;
+    tell(api.claimQuest(id));
+  }
+  function showMe(q) {
+    const n = q.need || {};
+    if (n.kind === 'build') openBuild(n.target);
+    else if (n.kind === 'pop') openBuild(null, 'home');
+    else if (n.kind === 'charm') openBuild(null, 'deco');
+    else if (n.kind === 'road') { setPanel(null); api.startRoad(); }
+    else { setPanel(null); api.focusQuest(q.id); }
+  }
+  function questRow(q, isSide) {
+    const who = (D().CHARACTERS || {})[q.who] || {};
+    const bar = h('span', 'sm-bar'), num = h('span', 'sm-num');
+    const prog = h('span', 'sm-prog', bar, num);
+    const claimB = btn('sm-red sm-claim', () => claim(q.id), 'Claim reward');
+    claimB.setAttribute('aria-label', 'Claim reward: ' + q.title);
+    let el, text, chip, pill;
+    if (isSide) {
+      pill = h('span', 'sm-pill');
+      chip = btn('sm-chip', () => { if (el._ok) claim(q.id); else { openQuests(); } }, portrait(q.who, 44), pill);
+      const open = btn('sm-qopen', openQuests, portrait(q.who, 44),
+        h('span', 'sm-qt', h('b', '', q.title), h('span', '', goal(q)), prog));
+      el = h('li', 'sm-scroll', chip, open, claimB);
+    } else {
+      text = h('p', 'sm-say');
+      const go = btn('sm-line', () => showMe(q), 'Show me');
+      go.setAttribute('aria-label', 'Show me: ' + goal(q));
+      if ((q.need || {}).kind === 'level') go.hidden = true;
+      el = h('li', 'sm-q',
+        h('div', 'sm-qhead', portrait(q.who, 52), h('div', '', h('b', '', q.title), h('div', 'sm-dim', [who.name, who.role].filter(Boolean).join(', ')))),
+        text, h('div', 'sm-goal', goal(q)), prog,
+        h('div', 'sm-qfoot', h('span', '', h('span', 'sm-dim', 'Reward '), amounts(q.reward, '+')), go, claimB));
+      el._go = go;
+    }
+    return { el, update() {
+      const i = SUMI.Sim.questInfo(G, q.id) || { have: 0, need: 1, ok: false };
+      const a = Math.min(i.have, i.need);
+      el._ok = i.ok;
+      cls(el, 'sm-ok', i.ok); show(claimB, i.ok);
+      txt(num, fmt(a) + ' / ' + fmt(i.need));
+      css(bar, '--p', Math.max(0, Math.min(1, a / (i.need || 1))).toFixed(3));
+      if (isSide) {
+        txt(pill, i.ok ? 'Claim' : fmt(a) + '/' + fmt(i.need));
+        attr(chip, 'aria-label', (i.ok ? 'Claim reward: ' : 'Quest: ') + q.title + ', ' + goal(q) + ', ' + fmt(a) + ' of ' + fmt(i.need));
+      } else { txt(text, i.ok && q.done ? q.done : q.text || ''); if ((q.need || {}).kind !== 'level') show(el._go, !i.ok); }
+      return i.ok;
+    } };
+  }
+  function syncQuests(map, ul, isSide, limit) {
+    const ids = ((G.quests || {}).active || []).map(a => a.id).filter(questDef).slice(0, limit);
+    for (const id of [...map.keys()]) if (!ids.includes(id)) { map.get(id).el.remove(); map.delete(id); }
+    for (const id of ids) if (!map.has(id)) { const r = questRow(questDef(id), isSide); map.set(id, r); ul.append(r.el); }
+    for (const r of map.values()) r.update();
+  }
+  function updateQuests() {
+    const act = ((G.quests || {}).active || []);
+    syncQuests(side, E.side, true, 3);
+    let n = 0;
+    for (const a of act) { const i = questDef(a.id) && SUMI.Sim.questInfo(G, a.id); if (i && i.ok) n++; }
+    show(E.badge, n > 0); txt(E.badge, n);
+    attr(E.bQuests, 'aria-label', n ? 'Quests, ' + n + ' ready to claim' : 'Quests');
+    if (panel === 'quests') { syncQuests(full, E.qlist, false, 99); show(E.qnone, !full.size); }
+  }
+  function openQuests() {
+    // finished quests first, sorted only on opening so nothing moves under a finger later
+    for (const r of full.values()) r.el.remove();
+    full.clear();
+    setPanel('quests');
+    E.qlist.prepend(...[...full.values()].map(r => r.el).filter(e => e._ok));
+    E.qlist.scrollTop = 0;
+  }
+
+  /* ---------- panels above the bottom bar: one at a time ---------- */
+  let panel = null, selId = null;
+  function setPanel(p) {
+    if (p !== 'card' && selId != null) { selId = null; if (api.deselect) api.deselect(); }
+    const hadFocus = E.panels.contains(document.activeElement), was = panel;
+    panel = p;
+    show(E.drawer, p === 'build'); show(E.qpanel, p === 'quests'); show(E.card, p === 'card');
+    cls(root, 'sm-has-panel', !!p); cls(root, 'sm-wide-panel', p === 'build' || p === 'quests');
+    attr(E.bBuild, 'aria-expanded', p === 'build'); attr(E.bQuests, 'aria-expanded', p === 'quests');
+    if (!p && hadFocus) (was === 'quests' ? E.bQuests : E.bBuild).focus({ preventScroll: true });
+    if (G && p) refresh();
+  }
+
+  /* build drawer */
+  let tab = 'home', cards = [], hot = null;
+  function openBuild(type, cat) {
+    const d = type && defOf(type);
+    hot = d ? type : null;
+    setTab(d ? catOf(d) : cat || tab);
+    setPanel('build');
+    const c = hot && cards.find(x => x.id === hot);
+    if (c) { E.items.scrollLeft = c.el.offsetLeft - 12; c.el.focus({ preventScroll: true }); }
+    else E.items.scrollLeft = 0;
+  }
+  function setTab(t) {
+    tab = t;
+    for (const k in E.tabs) attr(E.tabs[k], 'aria-pressed', k === t);
+    const B = D().BUILDINGS || {};
+    const ids = Object.keys(B).filter(id => id !== 'road' && catOf(B[id]) === t).sort((a, b) => (B[a].unlock || 1) - (B[b].unlock || 1));
+    cards = ids.map(buildItem);
+    E.items.replaceChildren(...cards.map(c => c.el));
+    E.items.scrollLeft = 0;
+    if (G) for (const c of cards) c.update();
+  }
+  function buildItem(id) {
+    const d = defOf(id), lv = (d.levels || [])[0] || {}, cost = costRow(d.cost), why = h('span', 'sm-why');
+    const lockI = icon('lock'), wt = h('span'); why.append(lockI, wt);
+    const lines = h('span', 'sm-lines'), g = gives(d, lv), n = needs(d, lv);
+    if (g.length) lines.append(h('span', '', h('i', '', 'Gives '), g.join(', ')));
+    else if (d.desc) lines.append(h('span', '', d.desc));
+    if (n.length) lines.append(h('span', '', h('i', '', 'Needs '), n.join(', ')));
+    let reason = '';
+    const el = btn('sm-item' + (hot === id ? ' sm-hot' : ''), () => { if (reason) toast(d.name + ': ' + reason + '.'); else tell(api.startPlace(id)); },
+      h('span', 'sm-ihead', bIcon(id, 52), h('span', '', h('b', '', d.name), h('span', 'sm-dim', kanji(d.kanji), ' ' + d.w + '×' + d.h + ' tiles'))),
+      lines, h('span', 'sm-ifoot', cost.el, h('span', 'sm-dim', d.buildSec ? 'Takes ' + dur(d.buildSec) : 'Instant'), why));
+    return { id, el, update() {
+      const locked = G.level < (d.unlock || 1);
+      const count = d.max ? G.buildings.filter(b => b.type === id).length : 0;
+      reason = locked ? 'Unlocks at level ' + d.unlock : d.max && count >= d.max ? 'You have the most allowed (' + d.max + ')' : lack(d.cost, G);
+      txt(wt, reason); show(why, reason); show(lockI, locked);
+      off(el, !!reason); cls(el, 'sm-locked', locked); cost.update(G);
+    } };
+  }
+
+  /* building card */
+  let C = null;                         // {id, key, update}
+  function select(b) {
+    if (!root) return;
+    if (!b) { if (panel) setPanel(null); selId = null; return; }   // a tap on empty ground puts any panel away
+    if (panel === 'card' && selId === b.id) return;
+    const g = G || (api.game && api.game()); if (!g) return;
+    G = g; T = api.now ? api.now() : T;
+    selId = b.id; C = null;
+    setPanel('card');
+  }
+  function diffText(a, b) {
+    const o = [];
+    for (const p of pairs(b.out)) { const w = (a.out || {})[p[0]] || 0; if (w !== p[1]) o.push(fmt(w) + ' → ' + fmt(p[1]) + ' ' + resName(p[0], p[1])); }
+    if ((a.pop || 0) !== (b.pop || 0)) o.push((a.pop || 0) + ' → ' + (b.pop || 0) + ' residents');
+    if ((a.charm || 0) !== (b.charm || 0)) o.push((a.charm || 0) + ' → ' + (b.charm || 0) + ' charm');
+    if ((a.jobs || 0) !== (b.jobs || 0)) o.push((a.jobs || 0) + ' → ' + (b.jobs || 0) + ' workers');
+    if (a.cycleSec && b.cycleSec && a.cycleSec !== b.cycleSec) o.push(dur(a.cycleSec) + ' → ' + dur(b.cycleSec));
+    return o.join(', ');
+  }
+  function buildCard(b) {
+    const d = defOf(b.type) || { name: b.type, levels: [{}] }, id = b.id, lvls = d.levels || [{}];
+    const lv = lvls[b.lvl - 1] || lvls[0] || {}, next = lvls[b.lvl];
+    const manual = /^(work|shop)$/.test(catOf(d)), makes = pairs(lv.out).length > 0;
+    const status = h('p', 'sm-status'), warn = h('p', 'sm-warnline');
+    const mainT = h('span'), fill = h('span', 'sm-fill');
+    let mainWhy = '', upWhy = '', skipWhy = '', skipAt = 0, was = '';
+    const main = btn('sm-red sm-main', () => { if (mainWhy) toast(mainWhy); else tell(api.act(id)); }, fill, mainT);
+    const skipT = h('span');
+    const skip = btn('sm-line sm-skip', () => {
+      if (Date.now() - skipAt < 600) return;            // guards ink against a double tap on Start
+      if (skipWhy) toast(skipWhy); else tell(api.skip(id));
+    }, icon('ink'), skipT);
+    const g = gives(d, lv), n = needs(d, lv);
+    const facts = h('div', 'sm-facts');
+    if (g.length) facts.append(h('div', '', h('i', '', 'Gives '), g.join(', ')));
+    if (n.length) facts.append(h('div', '', h('i', '', 'Needs '), n.join(', ')));
+    if (!g.length && d.desc) facts.append(h('div', '', d.desc));
+    const bonus = h('div'); facts.append(bonus);
+
+    let up = null, upCost = null, upNote = null;
+    const upBox = h('div', 'sm-up');
+    if (next) {
+      upCost = costRow(lv.upCost); upNote = h('span', 'sm-why');
+      up = btn('sm-line', () => { if (upWhy) toast(upWhy); else tell(api.upgrade(id)); },
+        h('span', 'sm-uph', h('b', '', 'Upgrade to level ' + (b.lvl + 1)), upCost.el),
+        h('span', 'sm-dim', [diffText(lv, next), lv.upSec ? 'takes ' + dur(lv.upSec) : ''].filter(Boolean).join('; ')), upNote);
+      upBox.append(up);
+    } else if (lvls.length > 1) upBox.append(h('p', 'sm-dim', 'Fully upgraded'));
+
+    const keep = btn('sm-line', () => ask(false), 'Keep it');
+    const yes = btn('sm-red', () => { const r = tell(api.remove(id)); if (r && r.ok === false) ask(false); }, 'Yes, remove');
+    const refund = Math.floor(((d.cost || {}).coins || 0) / 2);
+    const rm = btn('sm-line', () => ask(true), 'Remove');
+    const foot = h('div', 'sm-row', btn('sm-line', () => { tell(api.startMove(id)); }, 'Move'), rm);
+    const sure = h('div', 'sm-sure', h('p', '', 'Remove this ' + d.name + '? ' + (refund ? 'You get ' + fmt(refund) + ' coins back.' : 'Nothing is refunded.')), h('div', 'sm-row', yes, keep));
+    sure.hidden = true;
+    function ask(on) { show(sure, on); show(foot, !on); (on ? keep : rm).focus({ preventScroll: true }); if (on) sure.scrollIntoView({ block: 'nearest' }); }
+
+    E.card.replaceChildren(
+      h('div', 'sm-head', bIcon(b.type, 52), h('div', '', h('h2', '', d.name + ' ', kanji(d.kanji)), h('div', 'sm-dim', 'Level ' + b.lvl + (lvls.length > 1 ? ' of ' + lvls.length : ''))), closeBtn(() => setPanel(null))),
+      h('div', 'sm-body', status, warn, h('div', 'sm-row sm-act', main, skip), facts, upBox, foot, sure));
+    attr(E.card, 'aria-label', d.name);
+
+    return { id, key: b.type + b.lvl, update(b) {
+      const i = SUMI.Sim.buildingInfo(G, b, T) || {}, st = b.state;
+      const timed = (st === 'building' || st === 'upgrading' || st === 'busy') && b.t1 > 0;
+      const left = Math.max(0, i.left || 0) / 1000, pct = timed ? Math.max(0, Math.min(1, i.pct || 0)) : 0;    // left is ms, pct is 0..1
+      const out = pairs(i.outNow).length ? i.outNow : lv.out;
+      const noRoad = d.needsRoad && i.onRoad === false, paused = noRoad && st === 'busy' && !manual, noStaff = lv.jobs && i.staffed === false && st !== 'building';
+      let w = '';
+      if (noRoad) w = 'No road beside it. Paint a road next to this building.';
+      else if (noStaff) w = 'Not enough residents. It needs ' + lv.jobs + (lv.jobs === 1 ? ' worker' : ' workers') + ': build more homes.';
+      else if (manual && st === 'idle') {
+        const miss = pairs(lv.in).filter(p => have(G, p[0]) < p[1]);
+        if (miss.length) w = lack(lv.in, G) + '.' + (maker(miss[0][0]) ? ' Make it at: ' + maker(miss[0][0]) + '.' : '');
+      }
+      txt(warn, w); show(warn, w);
+      txt(status, st === 'building' ? 'Being painted' : st === 'upgrading' ? 'Being upgraded' :
+        st === 'ready' ? 'Ready to collect' : paused ? 'Paused' : st === 'busy' ? 'Making ' + list(out) :
+        manual ? 'Waiting for you to start' : makes ? 'Paused' : 'In place');
+      // main button: always the same element in the same spot
+      show(main, timed || (makes && (st === 'ready' || manual)));
+      if (paused) { txt(mainT, 'Paused: no road'); mainWhy = w; }
+      else if (timed) { txt(mainT, 'Ready in ' + dur(left)); mainWhy = 'Ready in ' + dur(left) + '.'; }
+      else if (st === 'ready') { txt(mainT, 'Collect ' + list(out)); mainWhy = ''; }
+      else { txt(mainT, 'Start: make ' + list(out)); mainWhy = w || (i.start && !i.start.ok ? i.start.why : ''); }
+      off(main, !!mainWhy); cls(main, 'sm-timed', timed); css(fill, '--p', pct.toFixed(3));
+      if (timed && was !== 'timed') skipAt = Date.now();
+      was = timed ? 'timed' : '';
+      show(skip, timed && !paused);
+      if (timed && !paused) {
+        let c = SUMI.Sim.skipCost(b, T); if (c && typeof c === 'object') c = c.ink || 0;
+        txt(skipT, 'Finish now: ' + fmt(c) + ' ink');
+        skipWhy = G.ink < c ? 'You need ' + fmt(c) + ' ink and have ' + fmt(G.ink) + '. Levels and quests give ink.' : '';
+        off(skip, !!skipWhy);
+      }
+      const cp = Number(i.charmPct) || 0;
+      show(bonus, cp > 0); if (cp > 0) txt(bonus, 'Charm nearby: +' + Math.round(cp) + '% income');
+      if (up) {
+        upWhy = i.canUpgrade ? '' : i.why || 'This cannot be upgraded right now.';
+        txt(upNote, upWhy); show(upNote, upWhy); off(up, !!upWhy); upCost.update(G);
+      }
+    } };
+  }
+  function updateCard() {
+    const b = (G.buildings || []).find(x => x.id === selId);
+    if (!b) { setPanel(null); return; }
+    if (!C || C.id !== b.id || C.key !== b.type + b.lvl) C = buildCard(b);
+    C.update(b);
+  }
+
+  /* ---------- dialogs ---------- */
+  let dlg = null, dlgAt = 0, back = null;
+  const queue = [];
+  function openDlg(o) {
+    if (!dlg) back = document.activeElement;
+    dlg = o; dlgAt = Date.now();
+    E.dlgBox.replaceChildren(...o.nodes);
+    E.dlgBox.className = 'sm-dlg sm-dlg-' + o.kind;
+    attr(E.dlgBox, 'aria-label', o.label);
+    show(E.dlg, true);
+    for (const e of [E.top, E.side, E.bottom, E.panels]) e.inert = true;
+    E.dlgBox.scrollTop = 0;
+    E.dlgBox.focus({ preventScroll: true });
+    if (o.update && G) o.update();
+  }
+  function closeDlg() {
+    if (!dlg) return;
+    dlg = null; show(E.dlg, false);
+    for (const e of [E.top, E.side, E.bottom, E.panels]) e.inert = false;
+    if (back && back.isConnected && root.contains(back)) back.focus({ preventScroll: true });
+    pump();
+  }
+  // Celebrations wait until nothing else is open and the player is not in the middle of placing something.
+  function pump() { if (!dlg && queue.length && mode.mode === 'normal') openDlg(queue.shift()()); }
+  function later(make) { queue.push(make); pump(); }
+  const early = () => Date.now() - dlgAt < 350;       // a tap meant for the town must not dismiss a new dialog
+  const okBtn = t => btn('sm-red sm-main', () => { if (!early()) closeDlg(); }, t);
+  const dlgHead = (t, k) => h('div', 'sm-head', h('h2', '', t + ' ', kanji(k)), closeBtn(closeDlg));
+
+  function levelUp(level, reward, ids) {
+    if (!root) return;
+    later(() => {
+      const u = (ids || []).filter(defOf), nodes = [
+        h('div', 'sm-big', kanji('祝', 'sm-stamp'), h('h2', '', 'Level ' + level), h('p', '', 'More of the town remembers itself.'))];
+      if (pairs(reward).length) nodes.push(h('p', 'sm-mid', 'You receive ', amounts(reward, '+')));
+      if (u.length) {
+        const ul = h('ul', 'sm-unl');
+        for (const id of u) { const d = defOf(id); ul.append(h('li', '', bIcon(id, 48), h('span', '', h('b', '', d.name), h('span', 'sm-dim', gives(d, (d.levels || [{}])[0] || {}).join(', ') || d.desc || '')))); }
+        nodes.push(h('h3', '', 'You can now build'), ul);
+      }
+      nodes.push(okBtn('Continue'));
+      return { kind: 'level', label: 'Level ' + level + ' reached', nodes };
+    });
+  }
+  function offline(s) {
+    if (!root || !s) return;
+    later(() => {
+      const n = s.ready || 0;
+      return { kind: 'offline', label: 'Welcome back', nodes: [
+        h('div', 'sm-big', kanji('帰', 'sm-stamp'), h('h2', '', 'Welcome back'), h('p', '', 'You were away for ' + dur(s.seconds) + '.')),
+        h('p', 'sm-mid', n ? n + (n === 1 ? ' building is' : ' buildings are') + ' ready to collect. Tap the bubbles above the roofs.' : 'Nothing is waiting to be collected yet.'),
+        okBtn('Back to town')] };
+    });
+  }
+  function plot(p, inf) {
+    if (!root || !inf || inf.owned) return;
+    if (dlg && dlg.kind !== 'plot') return;
+    let why = '';
+    const c = costRow(inf.cost), wt = h('p', 'sm-warnline'), hv = h('p', 'sm-dim');
+    const buy = btn('sm-red sm-main', () => {
+      if (early()) return;
+      if (why) toast(why); else { closeDlg(); tell(api.buyPlot(p)); }
+    }, 'Buy this land');
+    openDlg({ kind: 'plot', label: 'Buy land', nodes: [
+      dlgHead('New land', '土地'),
+      h('p', '', 'Clear the flood from this plot and build on ' + (D().PLOT || 6) + '×' + (D().PLOT || 6) + ' more tiles.'),
+      h('p', 'sm-price', 'Price ', c.el), hv, wt, h('div', 'sm-row', buy, btn('sm-line', () => closeDlg(), 'Not now'))],
+      update() {
+        const i = (SUMI.Sim && SUMI.Sim.plotInfo && SUMI.Sim.plotInfo(G, p)) || inf;
+        if (i.owned) { closeDlg(); return; }
+        why = i.ok ? '' : i.adjacent === false ? 'Buy the land next to your town first.' :
+          i.level && G.level < i.level ? 'Unlocks at level ' + i.level + '. You are level ' + G.level + '.' : lack(i.cost, G) || i.why || 'You cannot buy this yet.';
+        c.update(G); txt(hv, 'You have ' + fmt(G.coins) + ' coins'); txt(wt, why); show(wt, why); off(buy, !!why);
+      } });
+  }
+
+  let muted = false, ascii = false;
+  function menu() {
+    if (SUMI.Audio && typeof SUMI.Audio.muted === 'boolean') muted = SUMI.Audio.muted;    // the choice outlives a reload
+    const sw = (label, get, flip) => {
+      const v = h('b'), paint = () => { txt(v, get() ? 'On' : 'Off'); attr(b, 'aria-pressed', get()); };
+      const b = btn('sm-line sm-sw', () => { flip(); paint(); }, h('span', '', label), v);
+      paint(); return b;
+    };
+    const again = btn('sm-line sm-danger', () => ask(true), 'Start over');
+    const no = btn('sm-line', () => ask(false), 'Keep my town');
+    const sure = h('div', 'sm-sure', h('p', '', 'Erase the whole town and begin again? This cannot be undone.'),
+      h('div', 'sm-row', btn('sm-red', () => { closeDlg(); setPanel(null); api.resetGame(); }, 'Yes, erase it'), no));
+    sure.hidden = true;
+    function ask(on) { show(sure, on); show(again, !on); (on ? no : again).focus({ preventScroll: true }); if (on) sure.scrollIntoView({ block: 'nearest' }); }
+    openDlg({ kind: 'menu', label: 'Menu', nodes: [
+      dlgHead('Menu', '墨の町'),
+      h('div', 'sm-stack',
+        sw('Sound', () => !muted, () => { const r = api.toggleMute(); muted = typeof r === 'boolean' ? r : !muted; }),
+        sw('ASCII view', () => ascii, () => { const r = api.toggleAscii(); ascii = typeof r === 'boolean' ? r : !ascii; }),
+        btn('sm-line', help, 'How to play'), again, sure)] });
+  }
+  function help() {
+    const li = (i, t, s) => h('li', '', icon(i), h('span', '', h('b', '', t), h('span', '', s)));
+    openDlg({ kind: 'help', label: 'How to play', nodes: [
+      dlgHead('How to play', '遊び方'),
+      h('ul', 'sm-help',
+        li('build', 'Build homes', 'Tap Build and pick a home. Homes bring residents. Most other buildings need a road beside them.'),
+        li('coins', 'Collect coins', 'When a bubble floats above a roof, tap it.'),
+        li('rice', 'Make goods', 'Residents staff workshops. Tap one to start, wait, then tap to collect.'),
+        li('cloth', 'Run shops', 'Shops turn goods into larger sums of coins.'),
+        li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
+        li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more.'),
+        li('ink', 'Spend ink with care', 'Ink finishes a timer at once. It is only ever earned by playing.')),
+      okBtn('Got it')] });
+  }
+
+  /* ---------- modes ---------- */
+  function setMode(m) {
+    if (!root) return;
+    const was = mode.mode; mode = m && m.mode ? m : { mode: 'normal' };
+    const k = mode.mode, on = k !== 'normal', put = k === 'place' || k === 'move';
+    if (was !== k) {
+      const f = E.bottom.contains(document.activeElement) || E.panels.contains(document.activeElement);
+      if (on) setPanel(null);
+      show(E.nav, !on); show(E.modebar, on); cls(root, 'sm-moding', on);
+      show(E.mYes, put);
+      txt(E.mYes, k === 'move' ? 'Move here' : 'Build here');
+      txt(E.mNo, put ? 'Cancel' : 'Done');
+      cls(E.mNo, 'sm-red', !put); cls(E.mNo, 'sm-line', put);
+      if (f) (on ? E.mNo : E.bBuild).focus({ preventScroll: true });
+    }
+    if (on) {
+      const d = mode.type && defOf(mode.type), nm = d ? d.name : 'building', rc = D().ROAD_COST;
+      txt(E.mT, k === 'place' ? 'Place: ' + nm : k === 'move' ? 'Move: ' + nm : k === 'road' ? 'Paint roads' : 'Erase roads');
+      const bad = mode.valid === false;
+      txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? 'Good spot. Tap or drag on the town to change it.' :
+        mode.why || (k === 'road' ? 'Drag across your land.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. To remove a building, tap it and choose Remove.'));
+      cls(E.mS, 'sm-warn', bad); off(E.mYes, bad);
+    } else pump();
+  }
+
+  /* ---------- build the overlay ---------- */
+  function init(r, a) {
+    root = r; api = a || {};
+    root.classList.add('sumi-ui');
+    root.replaceChildren();
+    side.clear(); full.clear(); C = null; panel = null; selId = null; dlg = null; queue.length = 0; mode = { mode: 'normal' };
+
+    buildTop();
+    E.side = h('ul', 'sm-side'); E.side.setAttribute('aria-label', 'Quests');
+
+    const nb = (ic, label, fn) => btn('sm-nav', fn, icon(ic), h('span', '', label));
+    E.bBuild = nb('build', 'Build', e => { if (panel === 'build') setPanel(null); else { openBuild(); if (e.detail === 0) E.tabs[tab].focus(); } });
+    E.bQuests = nb('quests', 'Quests', e => { if (panel === 'quests') setPanel(null); else { openQuests(); if (e.detail === 0) E.qpanel.focus(); } });
+    E.badge = h('span', 'sm-badge'); E.badge.hidden = true; E.bQuests.append(E.badge);
+    E.nav = h('div', 'sm-navs', E.bBuild, nb('road', 'Road', () => tell(api.startRoad())), nb('erase', 'Erase', () => tell(api.startErase())), E.bQuests, nb('menu', 'Menu', menu));
+
+    E.mT = h('b'); E.mS = h('span'); E.mS.setAttribute('aria-live', 'polite');
+    E.mYes = btn('sm-red', () => { if (isOff(E.mYes)) toast(mode.why || 'It does not fit here.'); else tell(api.confirmPlace()); });
+    E.mNo = btn('', () => api.cancelMode());
+    E.modebar = h('div', 'sm-modebar', h('div', 'sm-mtext', E.mT, E.mS), h('div', 'sm-row', E.mNo, E.mYes));
+    E.modebar.hidden = true;
+    E.bottom = h('div', 'sm-bottom', E.nav, E.modebar);
+
+    E.tabs = {};
+    const tabs = h('div', 'sm-tabs');
+    for (const c of CATS) { const b = btn('sm-tab', () => { hot = null; setTab(c[0]); }, c[1]); E.tabs[c[0]] = b; tabs.append(b); }
+    tabs.append(closeBtn(() => setPanel(null)));
+    E.items = h('div', 'sm-items');
+    E.items.addEventListener('wheel', e => { if (!e.deltaX && E.items.scrollWidth > E.items.clientWidth) { E.items.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    E.drawer = h('section', 'sm-panel sm-drawer', tabs, E.items); attr(E.drawer, 'aria-label', 'Build');
+
+    E.qlist = h('ul', 'sm-qlist'); E.qnone = h('p', 'sm-dim sm-body', 'No quests right now. Raise your level and someone will come by.');
+    E.qpanel = h('section', 'sm-panel sm-qpanel', h('div', 'sm-head', h('h2', '', 'Quests ', kanji('頼み事')), closeBtn(() => setPanel(null))), E.qlist, E.qnone);
+    attr(E.qpanel, 'aria-label', 'Quests'); E.qpanel.tabIndex = -1;
+    E.card = h('section', 'sm-panel sm-card');
+    E.panels = h('div', 'sm-panels', E.drawer, E.qpanel, E.card);
+    E.drawer.hidden = E.qpanel.hidden = E.card.hidden = true;
+
+    E.dlgBox = h('div', 'sm-dlg'); E.dlgBox.tabIndex = -1;
+    E.dlgBox.setAttribute('role', 'dialog'); E.dlgBox.setAttribute('aria-modal', 'true');
+    E.dlg = h('div', 'sm-back', E.dlgBox); E.dlg.hidden = true;
+    E.dlg.addEventListener('click', e => { if (e.target === E.dlg && !early()) closeDlg(); });
+
+    E.toast = h('div', 'sm-toast'); E.toast.setAttribute('role', 'status');
+    root.append(E.top, E.side, E.bottom, E.panels, E.dlg, E.toast);
+  }
+
+  // Capture phase, so one Escape closes one thing and the game never sees it.
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !root) return;
+    if (dlg) closeDlg();
+    else if (panel) setPanel(null);
+    else if (mode.mode !== 'normal') api.cancelMode();
+    else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+
+  function refresh() {
+    updateTop(); updateQuests();
+    if (panel === 'build') for (const c of cards) c.update();
+    else if (panel === 'card') updateCard();
+    if (dlg && dlg.update) dlg.update();
+  }
+  function update(g, now) {
+    if (!root || !g) return;
+    G = g; if (now != null) T = now;
+    refresh();
+  }
+
+  SUMI.UI = {
+    init, update, toast, select, levelUp, setMode, offline, plot,
+    // extras beyond the contract, all optional to use
+    selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); }
+  };
+})();
