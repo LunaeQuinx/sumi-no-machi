@@ -551,7 +551,7 @@ window.SUMI = window.SUMI || {};
     later(() => {
       const n = s.ready || 0;
       return { kind: 'offline', label: 'Welcome back', nodes: [
-        h('div', 'sm-big', kanji('帰', 'sm-stamp'), h('h2', '', 'Welcome back'), h('p', '', 'You were away for ' + dur(s.seconds) + '.')),
+        h('div', 'sm-big', kanji('帰', 'sm-stamp'), h('h2', '', api.townName() ? 'Welcome back to ' + api.townName() : 'Welcome back'), h('p', '', 'You were away for ' + dur(s.seconds) + '.')),
         h('p', 'sm-mid', n ? n + (n === 1 ? ' building is' : ' buildings are') + ' ready to collect. Tap the bubbles above the roofs.' : 'Nothing is waiting to be collected yet.'),
         okBtn('Back to town')] };
     });
@@ -620,15 +620,22 @@ window.SUMI = window.SUMI || {};
     sure.hidden = true;
     function ask(on) { show(sure, on); show(again, !on); (on ? no : again).focus({ preventScroll: true }); if (on) sure.scrollIntoView({ block: 'nearest' }); }
     openDlg({ kind: 'menu', label: 'Menu', nodes: [
-      dlgHead('Menu', '墨の町'),
+      dlgHead(api.townName() || 'Menu', '墨の町'),
       h('div', 'sm-stack',
         sw('Sound', () => !muted, () => { const r = api.toggleMute(); muted = typeof r === 'boolean' ? r : !muted; }),
         slider('Game sounds', 'sfx'), slider('Wind', 'amb'),
         sw('ASCII view', () => ascii, () => { const r = api.toggleAscii(); ascii = typeof r === 'boolean' ? r : !ascii; }),
         btn('sm-line', help, 'How to play'),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.replayIntro(); }, 'Hear Genbei’s story again'),
+        btn('sm-line', rename, api.townName() ? 'Rename village' : 'Name your village'),
         btn('sm-line', backup, 'Save backup'),
         support(), again, sure)] });
+  }
+  function rename() {
+    const f = h('input', 'sm-name'); f.type = 'text'; f.maxLength = 20; f.value = api.townName(); f.placeholder = 'Name your village'; f.setAttribute('aria-label', 'Village name');
+    const ok = () => { const n = api.setTownName(f.value); closeDlg(); if (n) toast('Your village is now ' + n + '.'); };
+    f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+    openDlg({ kind: 'name', label: 'Village name', nodes: [dlgHead('Village name', '名前'), f, h('div', 'sm-row', btn('sm-red', ok, 'Keep this name'), btn('sm-line', closeDlg, 'Cancel'))] });
   }
   function slider(label, key) {
     const r = h('input'); r.type = 'range'; r.min = 0; r.max = 100; r.step = 5;

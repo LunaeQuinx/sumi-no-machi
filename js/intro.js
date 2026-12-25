@@ -28,19 +28,25 @@ window.SUMI = window.SUMI || {};
   }
   function name() { const c = (SUMI.DATA.CHARACTERS || {}).keeper || {}; return el('div', 'sm-who', el('b', '', c.name || ''), ' ', el('span', 'sm-dim', c.role || '')); }
 
-  function story(done) {
+  function story(a, done) {
     if (!root) return;
     drop();
+    const lines = a.townName() ? STORY : STORY.concat([['smile', 'Every town needs a name. What shall we call ours?']]);
     const fig = figure(), say = el('p', 'sm-words'), dots = el('span', 'sm-dots'), born = Date.now(); let i = 0, over = false, turned = 0;
-    for (const s of STORY) dots.append(el('i'));
+    for (const s of lines) dots.append(el('i'));
+    const field = el('input', 'sm-name'); field.type = 'text'; field.maxLength = 20; field.placeholder = 'Name your village'; field.setAttribute('aria-label', 'Village name'); field.autocomplete = 'off';
+    const naming = () => lines !== STORY && i === lines.length - 1;
+    field.addEventListener('click', e => e.stopPropagation());
+    field.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); turn(); } });
     say.setAttribute('aria-live', 'polite');
-    const next = button('sm-red', 'Next', () => turn()), box = el('div', 'sm-talk', name(), say, el('div', 'sm-talkfoot', dots, next));
+    const next = button('sm-red', 'Next', () => turn()), box = el('div', 'sm-talk', name(), say, field, el('div', 'sm-talkfoot', dots, next));
     const all = el('div', 'sm-story', fig.el, box, button('sm-line sm-skipall', 'Skip', () => end(true)));
     all.setAttribute('role', 'dialog'); all.setAttribute('aria-modal', 'true'); all.setAttribute('aria-label', 'Genbei tells the story');
-    function show() { fig.pose(STORY[i][0]); say.textContent = '“' + STORY[i][1] + '”'; next.textContent = i === STORY.length - 1 ? 'Pick up the brush' : 'Next'; [...dots.children].forEach((d, k) => d.classList.toggle('sm-on', k <= i)); say.classList.remove('sm-in'); void say.offsetWidth; say.classList.add('sm-in'); }
-    function turn() { if (over || Date.now() - turned < 250) return; turned = Date.now(); if (++i >= STORY.length) end(false); else show(); }
+    function show() { fig.pose(lines[i][0]); say.textContent = '“' + lines[i][1] + '”'; field.hidden = !naming(); next.textContent = i === lines.length - 1 ? 'Pick up the brush' : 'Next'; [...dots.children].forEach((d, k) => d.classList.toggle('sm-on', k <= i)); say.classList.remove('sm-in'); void say.offsetWidth; say.classList.add('sm-in'); }
+    function turn() { if (over || Date.now() - turned < 250) return; turned = Date.now(); if (naming()) a.setTownName(field.value);
+      if (++i >= lines.length) end(false); else show(); }
     function end(skipped) { if (over) return; over = true; all.classList.add('sm-gone'); root.classList.remove('sm-telling'); E = null; setTimeout(() => all.remove(), 650); done(skipped); }
-    all.addEventListener('click', () => { if (Date.now() - born > 400) turn(); });
+    all.addEventListener('click', () => { if (Date.now() - born > 400 && !naming()) turn(); });
     all.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(true); }
       else if (e.target === all && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); turn(); }

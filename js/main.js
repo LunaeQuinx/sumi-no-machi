@@ -39,14 +39,17 @@ window.SUMI = window.SUMI || {};
   const now = () => Date.now();
 
   /* ---------- saving ---------- */
+  let town = '';                        // the name the player gave the village
+  const tidy = n => String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 20);
   function save() {
     if (!g || resetting) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ at: now(), g: Sim.serialize(g), tour })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ at: now(), g: Sim.serialize(g), tour, town })); } catch (e) { /* storage blocked */ }
   }
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { s = null; }
     const t = now();
+    town = s && typeof s.town === 'string' ? tidy(s.town) : '';
     g = Sim.create(s && s.g ? s.g : null, t);
     tour = !(s && s.g) ? 0 : s.tour >= 0 && s.tour < 9 ? Math.floor(s.tour) : 9;   // towns saved before the opening existed never see it
     Sim.tick(g, t);
@@ -458,9 +461,10 @@ window.SUMI = window.SUMI || {};
     findVisitor() { if (guest && guest.path) lookAt(...guestSpot()); },
     replayIntro() { opening(9); },
     toggleMute: () => Snd.toggleMute(),
+    townName: () => town, setTownName(n) { town = tidy(n); save(); return town; },
     volume: k => Snd.volume(k), setVolume: (k, v) => Snd.setVolume(k, v),
     /* the town as a text code, to keep somewhere safe or carry to another browser */
-    exportSave() { save(); return btoa(unescape(encodeURIComponent(JSON.stringify({ at: now(), g: Sim.serialize(g), tour })))); },
+    exportSave() { save(); return btoa(unescape(encodeURIComponent(JSON.stringify({ at: now(), g: Sim.serialize(g), tour, town })))); },
     importSave(code) {
       let s = null;
       try { s = JSON.parse(decodeURIComponent(escape(atob(String(code).replace(/\s+/g, ''))))); } catch (e) { s = null; }
@@ -612,7 +616,7 @@ window.SUMI = window.SUMI || {};
     cam.z = z; wash = { t0: 0, at: c };
     const tall = W < 720 && H > W; lookAt(c[0] - (tall ? 0 : W * 0.20 / z), c[1] + (tall ? H * 0.27 / z : -H * 0.02));
     UI.hold(true); Snd.setNight(0);
-    SUMI.Intro.story(skipped => {
+    SUMI.Intro.story(api, skipped => {
       wash.t0 = now(); if (!skipped) Snd.level(); else wash.t0 -= WASH_MS * 0.6; if (reduced) wash.t0 -= WASH_MS;
       glide = { t0: now(), x: cam.x, y: cam.y, to: c };
       setTimeout(() => { wash = null; glide = null; lookAt(...c); UI.hold(false); tour = then; if (then < 9) SUMI.Intro.guide(tour, api); save(); }, Math.max(60, wash.t0 + WASH_MS - now()));
