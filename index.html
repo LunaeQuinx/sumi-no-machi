@@ -22,11 +22,16 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#f2ecdf;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
   #c{display:block;position:fixed;inset:0;touch-action:none;-webkit-user-select:none;user-select:none}
   #fail{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center;font:18px/1.5 Georgia,serif;color:#1a1712;background:#f2ecdf}
+  #load{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:16px/1.4 Georgia,serif;color:#1a1712;background:#f2ecdf}
+  #load b{font-size:44px;font-weight:600;letter-spacing:.08em}
+  #load i{display:block;width:140px;height:5px;border-radius:3px;background:#1a1712;transform-origin:left;animation:ink 1.2s ease-in-out infinite}
+  @keyframes ink{0%{transform:scaleX(.05);opacity:.3}60%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Your town"></canvas>
 <div id="ui"></div>
+<div id="load" role="status"><b>墨の町</b><i></i><span>Grinding the ink…</span></div>
 <div id="fail" role="alert">The town could not be painted. Reload the page; your saved town is safe.</div>
 <noscript>Sumi no Machi needs JavaScript to run.</noscript>
 <script src="js/data.js"></script>
@@ -39,7 +44,8 @@
 <script src="js/ascii.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/intro.js"></script>
+<script src="js/title.js"></script>
 <script src="js/main.js"></script>
-<script>if (!window.SUMI || !SUMI.Art || !SUMI.Art.ready || !SUMI.UI || !SUMI.Intro) document.getElementById('fail').style.display = 'grid';</script>
+<script>if (!window.SUMI || !SUMI.Art || !SUMI.Art.ready || !SUMI.UI || !SUMI.Intro || !SUMI.Title) document.getElementById('fail').style.display = 'grid';</script>
 </body>
 </html>

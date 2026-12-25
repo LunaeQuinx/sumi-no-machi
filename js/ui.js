@@ -627,6 +627,7 @@ window.SUMI = window.SUMI || {};
         slider('Game sounds', 'sfx'), slider('Wind', 'amb'),
         sw('ASCII view', () => ascii, () => { const r = api.toggleAscii(); ascii = typeof r === 'boolean' ? r : !ascii; }),
         btn('sm-line', help, 'How to play'),
+        btn('sm-line', () => { closeDlg(); setPanel(null); api.toTitle(); }, 'Main menu'),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.replayIntro(); }, 'Hear Genbei’s story again'),
         btn('sm-line', rename, api.townName() ? 'Rename village' : 'Name your village'),
         btn('sm-line', backup, 'Save backup'),
@@ -651,6 +652,9 @@ window.SUMI = window.SUMI || {};
     const ok = () => { const n = api.setTownName(f.value); closeDlg(); if (n) toast('Your village is now ' + n + '.'); };
     f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
     openDlg({ kind: 'name', label: 'Village name', nodes: [dlgHead('Village name', '名前'), f, h('div', 'sm-row', btn('sm-red', ok, 'Keep this name'), btn('sm-line', closeDlg, 'Cancel'))] });
+  }
+  function settings() {
+    openDlg({ kind: 'settings', label: 'Settings', nodes: [dlgHead('Settings', '設定'), slider('Game sounds', 'sfx'), slider('Wind', 'amb'), okBtn('Done')] });
   }
   function slider(label, key) {
     const r = h('input'); r.type = 'range'; r.min = 0; r.max = 100; r.step = 5;
@@ -790,6 +794,7 @@ window.SUMI = window.SUMI || {};
   SUMI.UI = {
     init, update, toast, select, levelUp, setMode, offline, plot, visitor, festival, hold,
     // extras beyond the contract, all optional to use
-    selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); }
+    selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); },
+    settings: () => { if (root) settings(); }, backup: () => { if (root) backup(); }
   };
 })();

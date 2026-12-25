@@ -88,5 +88,5 @@ window.SUMI = window.SUMI || {};
     if (n !== step) go(n);
   }
 
-  SUMI.Intro = { init(r) { root = r; }, story, guide, update, get step() { return step; }, get open() { return !!E; } };
+  SUMI.Intro = { init(r) { root = r; }, stop: () => drop(), story, guide, update, get step() { return step; }, get open() { return !!E; } };
 })();

@@ -142,4 +142,4 @@ This folder is a separate version of the game with its own save (`sumi-no-machi-
 - **Village name**: `town` in the save wrapper. **Backup**: `api.exportSave()` / `importSave(code)`.
 - **Lessons**: errands 1 to 8, `tour` 9 = finished.
 - **Sound**: two sliders, `sumi-vol-sfx` and `sumi-vol-amb`.
-- One tap on a ready building also collects the same kind close by.
+- One tap on a ready building also collects the same kind close by.- **Title screen** (`js/title.js`, `SUMI.Title.show(root, o)`): shown on every load. `main.js` draws the night town behind it; `api.toTitle()` returns to it.

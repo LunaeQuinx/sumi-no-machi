@@ -174,8 +174,10 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- drawing ---------- */
   const festK = t => g.fest ? smooth(g.fest.t0, g.fest.t0 + 5000, t) * (1 - smooth(g.fest.t1 - 5000, g.fest.t1, t)) : 0;   // a festival brings its own night
+  let titled = null;                    // the title screen is up: null, or the camera to drift round { x, y }
   function nightNow(t) {
     if (wash) return { night: 0, dusk: 0, fest: 0 };
+    if (titled) return { night: 1, dusk: 0, fest: 0 };
     const d = ((t - dayStart) % DAY_MS) / DAY_MS;   // every visit opens in the morning
     const f = festK(t), night = smooth(0.58, 0.70, d) * (1 - smooth(0.92, 1, d));
     return { night: Math.max(night, f), dusk: Math.exp(-Math.pow((d - 0.6) / 0.06, 2)) * (1 - f), fest: f };
@@ -240,7 +242,7 @@ window.SUMI = window.SUMI || {};
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(ground, WORLD.x, WORLD.y, WORLD.w, WORLD.h);
 
-    if (!wash) drawPlotSigns();
+    if (!wash && !titled) drawPlotSigns();
     const n = nightNow(t);
 
     const editing = mode.mode !== 'normal';
@@ -297,7 +299,7 @@ window.SUMI = window.SUMI || {};
     for (const b of order) {
       if (b.state === 'building' || b.state === 'upgrading' || (b.state === 'busy' && selected === b.id)) timerBar(b, t);
     }
-    if (!editing) for (const b of order) {
+    if (!editing && !titled) for (const b of order) {
       const k = bubbleOf(b, t);
       if (k) { const [bx, by] = bubblePos(b); Art.drawBubble(ctx, bx, by, k, reduced ? 0 : t / 1000 + b.id * 0.7); }
     }
@@ -306,7 +308,7 @@ window.SUMI = window.SUMI || {};
       if (v.yes && v.ok) Art.drawBubble(ctx, x, y - 24, v.good, s); else Art.drawMark(ctx, x, y - 26, v.yes ? '…' : '!', s);
     }
     // a brand new player is shown the first thing worth tapping
-    if (!editing && !g.stats.collected.coins) {
+    if (!editing && !titled && !g.stats.collected.coins) {
       const b = order.find(k => k.state === 'ready');
       if (b) {
         const [bx, by] = bubblePos(b), hop = reduced ? 0 : Math.abs(Math.sin(t / 260)) * 5, y = by - 44 - hop;
@@ -650,6 +652,31 @@ window.SUMI = window.SUMI || {};
   }
   api.tourAt = n => { tour = n; save(); };
 
+  /* ---------- the title screen ---------- */
+  function middle() {
+    const list = g.buildings.length ? g.buildings : [{ type: 'hut', x: 8, y: 11 }], sum = list.map(centre).reduce((a, c) => [a[0] + c[0], a[1] + c[1]], [0, 0]);
+    return [sum[0] / list.length, sum[1] / list.length];
+  }
+  function home() { cam.z = clamp(Math.min(W / 620, H / 560), 0.75, 1.5); lookAt(...middle()); }
+  function title(away) {
+    setMode({ mode: 'normal' }); select(null); UI.hold(true); home();
+    lookAt(cam.x, cam.y - (H > 520 ? H * 0.03 / cam.z : 0)); titled = { x: cam.x, y: cam.y };
+    const leave = () => { titled = null; home(); Snd.init(); };
+    SUMI.Title.show(document.getElementById('ui'), {
+      town: tour ? { name: town, level: g.level } : null,
+      play() {
+        leave();
+        if (!tour) return opening(1);
+        UI.hold(false);
+        if (away > 60) UI.offline({ seconds: Math.round(away), ready: g.buildings.filter(b => b.state === 'ready').length });
+        if (tour < 9) SUMI.Intro.guide(tour, api);
+      },
+      fresh() { try { sessionStorage.setItem('sumi-begin', '1'); } catch (e) { /* storage blocked */ } api.resetGame(); },
+      backup: () => UI.backup(), settings: () => UI.settings(), help: () => UI.help()
+    });
+  }
+  api.toTitle = () => { save(); SUMI.Intro.stop(); title(0); };
+
   /* ---------- run ---------- */
   let last = 0, uiAt = 0, saveAt = 0;
   function frame(ts) {
@@ -659,7 +686,8 @@ window.SUMI = window.SUMI || {};
     if (ts - saveAt > 8000) { saveAt = ts; save(); }
     if (!reduced) stepPeople(dt);
     stepGuest(dt);
-    if (!wash) stepHelpers(dt);
+    if (!wash && !titled) stepHelpers(dt);
+    if (titled && !reduced) cam.x = titled.x + Math.sin(ts / 9000) * 50;
     if (glide) { const k = smooth(glide.t0, glide.t0 + WASH_MS * 0.8, t); cam.x = glide.x + (glide.to[0] - glide.x) * k; cam.y = glide.y + (glide.to[1] - glide.y) * k; }
     draw(t);
   }
@@ -670,20 +698,19 @@ window.SUMI = window.SUMI || {};
   function start() {
   const away = load();
   resize();
-  const homes = g.buildings.length ? g.buildings : [{ type: 'hut', x: 8, y: 11 }];
-  const sum = homes.map(centre).reduce((a, c) => [a[0] + c[0], a[1] + c[1]], [0, 0]);
-  cam.z = clamp(Math.min(W / 620, H / 560), 0.75, 1.5);
-  lookAt(sum[0] / homes.length, sum[1] / homes.length);
+  home();
   UI.init(document.getElementById('ui'), api);
   UI.setMode(mode);
   Sim.drain(g);
   UI.update(g, now());
-  if (away > 60) UI.offline({ seconds: Math.round(away), ready: g.buildings.filter(b => b.state === 'ready').length });
   SUMI.Intro.init(document.getElementById('ui'));
-  if (!tour) opening(1); else if (tour < 9) SUMI.Intro.guide(tour, api);
+  let begin = false;                    // "New town" reloads the page and goes straight to the story
+  try { begin = sessionStorage.getItem('sumi-begin') === '1'; sessionStorage.removeItem('sumi-begin'); } catch (e) { /* storage blocked */ }
+  if (begin && !tour) opening(1); else title(away);
+  document.getElementById('load').remove();
   requestAnimationFrame(frame);
 
   SUMI.Main = { stepGuest, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
   }
-  Art.ready.then(start).catch(e => { console.error(e); document.getElementById('fail').style.display = 'grid'; });
+  Art.ready.then(start).catch(e => { console.error(e); document.getElementById('load').style.display = 'none'; document.getElementById('fail').style.display = 'grid'; });
 })();

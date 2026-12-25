@@ -226,6 +226,30 @@
 @media (min-width:1000px) and (max-width:1399px),(min-width:1000px) and (max-height:839px){
   .sumi-ui.sm-wide-panel .sm-side{display:none}
 }
+/* the title screen: the town at night behind, the name above, big buttons below */
+.sumi-ui.sm-titled .sm-top,.sumi-ui.sm-titled .sm-side,.sumi-ui.sm-titled .sm-bottom,.sumi-ui.sm-titled .sm-panels,.sumi-ui.sm-titled .sm-fest,.sumi-ui.sm-titled .sm-guide,.sumi-ui.sm-titled .sm-toast{display:none}
+.sumi-ui .sm-title{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;padding:calc(var(--t) + 20px) var(--r) calc(var(--b) + 12px) var(--l);pointer-events:auto;overflow-y:auto;background:linear-gradient(rgba(18,22,48,.88),rgba(18,22,48,.25) 36%,rgba(18,22,48,0) 55%,rgba(18,22,48,.7));transition:opacity .45s}
+.sumi-ui .sm-title.sm-gone{opacity:0;pointer-events:none}
+.sumi-ui .sm-tname{margin:0;display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 2px 8px rgba(0,0,0,.55))}
+.sumi-ui .sm-tname canvas{display:block;height:auto}
+.sumi-ui .sm-tkanji{width:min(520px,92vw,40vh)}
+.sumi-ui .sm-tlatin{width:min(440px,78vw,34vh);margin-top:-6px}
+.sumi-ui .sm-tfoot{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(340px,100%)}
+.sumi-ui .sm-tmenu{display:flex;flex-direction:column;gap:8px;width:100%}
+.sumi-ui .sm-tmenu .sm-b{min-height:48px}
+.sumi-ui .sm-title .sm-line{background:var(--paper)}
+.sumi-ui .sm-tbig{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:62px;line-height:1.25}
+.sumi-ui .sm-tbig b{font-size:20px}
+.sumi-ui .sm-tsure{margin:0;padding:10px 12px;background:var(--paper);border-radius:4px;text-align:center}
+.sumi-ui .sm-tlinks{display:flex;gap:8px;width:100%}
+.sumi-ui .sm-tlinks .sm-b{flex:1;display:flex;align-items:center;justify-content:center;font-size:14px;padding:0 6px;text-decoration:none}
+.sumi-ui.sm-titled .sm-back{z-index:7}
+@media (max-height:520px){
+  .sumi-ui .sm-title{flex-direction:row;justify-content:space-around;align-items:center;padding-top:var(--t)}
+  .sumi-ui .sm-tkanji{width:min(42vw,80vh)}
+  .sumi-ui .sm-tlatin{width:min(36vw,68vh)}
+}
+
 /* helpers */
 .sumi-ui .sm-helper{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .sumi-ui .sm-helper>div{flex:1;display:flex;flex-direction:column;min-width:0}
