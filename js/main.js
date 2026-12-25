@@ -21,7 +21,7 @@ window.SUMI = window.SUMI || {};
   const cam = { x: 0, y: 11 * 32, z: 1 };
   let groundDirty = true, order = [], orderKey = '', floats = [], people = [];
   let mode = { mode: 'normal' }, ghost = null, selected = null, resetting = false, dayStart = Date.now();
-  let guest = null, tour = 9;          // tour: 0 the opening, 1..4 Genbei's first errands, 9 finished
+  let guest = null, tour = 9;          // tour: 0 the opening, 1..8 Genbei's lessons, 9 finished
   let wash = null;                     // the pale town of the opening: null, or { t0 } with t0 = when the colour starts to spread
   const WASH_MS = 3200;
 

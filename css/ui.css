@@ -309,7 +309,7 @@
   .sumi-ui .sm-guide .sm-talkfoot .sm-b{min-width:60px;padding:0 10px}
 }
 @media (max-width:479px){.sumi-ui .sm-guide{padding-left:112px}.sumi-ui .sm-guide .sm-genbei{height:172px;left:-8px}.sumi-ui .sm-guide .sm-words{font-size:15px}}
-.sumi-ui.sm-errand-2 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-2 .sm-item[data-id=hut],.sumi-ui.sm-errand-2 .sm-modebar .sm-red,
+.sumi-ui.sm-errand-2 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-4 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-5 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-4 .sm-item[data-id=road1],.sumi-ui.sm-errand-5 .sm-item[data-id=paddy],.sumi-ui.sm-errand-5 .sm-modebar .sm-red,.sumi-ui.sm-errand-8 .sm-navs .sm-nav:nth-child(3),.sumi-ui.sm-errand-2 .sm-item[data-id=hut],.sumi-ui.sm-errand-2 .sm-modebar .sm-red,
 .sumi-ui.sm-errand-3 .sm-side .sm-ok{outline:4px solid var(--red);outline-offset:3px;border-radius:5px;animation:sm-look 1.3s ease-in-out infinite}
 .sumi-ui.sm-errand-2 .sm-item[data-id=hut]{outline-offset:-3px}
 @keyframes sm-look{0%,100%{outline-color:rgba(162,50,31,1)}50%{outline-color:rgba(162,50,31,.25)}}

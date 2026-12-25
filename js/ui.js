@@ -637,7 +637,7 @@ window.SUMI = window.SUMI || {};
       const paint = () => {
         const on = !!G.helpers[d.id], locked = G.level < d.unlock;
         txt(state, locked ? 'Unlocks at level ' + d.unlock : !on ? d.desc : SUMI.Sim.working(G, d.id) ? 'At work. ' + d.desc : 'Waiting: no free resident.');
-        txt(b, on ? 'Send home' : 'Assign'); cls(b, 'sm-red', !on && !locked); off(b, locked);
+        txt(b, on ? 'Send home' : 'Assign'); cls(b, 'sm-red', !on && !locked); cls(b, 'sm-line', on || locked); off(b, locked);
       };
       return { paint, el: h('div', 'sm-helper', h('div', '', h('b', '', d.name), state), b) };
     });
