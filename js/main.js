@@ -458,6 +458,16 @@ window.SUMI = window.SUMI || {};
     findVisitor() { if (guest && guest.path) lookAt(...guestSpot()); },
     replayIntro() { opening(9); },
     toggleMute: () => Snd.toggleMute(),
+    volume: k => Snd.volume(k), setVolume: (k, v) => Snd.setVolume(k, v),
+    /* the town as a text code, to keep somewhere safe or carry to another browser */
+    exportSave() { save(); return btoa(unescape(encodeURIComponent(JSON.stringify({ at: now(), g: Sim.serialize(g), tour })))); },
+    importSave(code) {
+      let s = null;
+      try { s = JSON.parse(decodeURIComponent(escape(atob(String(code).replace(/\s+/g, ''))))); } catch (e) { s = null; }
+      if (!s || !s.g || !Array.isArray(s.g.buildings) || !Array.isArray(s.g.plots)) return { ok: false, why: 'That is not a town code. Check that you pasted all of it.' };
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { return { ok: false, why: 'This browser does not allow saving.' }; }
+      resetting = true; location.reload(); return { ok: true };
+    },
     toggleAscii() { ascii = !ascii; return ascii; },
     resetGame() { resetting = true; try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } location.reload(); },
     focusQuest(id) {

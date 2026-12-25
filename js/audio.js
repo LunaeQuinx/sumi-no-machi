@@ -2,9 +2,11 @@
 window.SUMI = window.SUMI || {};
 (function () {
   "use strict";
-  let ac = null, master = null, wind = null, windLp = null, muted = false, lastNight = -1;
+  let ac = null, master = null, amb = null, wind = null, windLp = null, muted = false, lastNight = -1;
   const last = {};
   try { muted = localStorage.getItem('sumi-muted') === '1'; } catch (e) { /* storage blocked */ }
+  const vol = { sfx: 1, amb: 1 };   // two sliders in the Menu, 0..1
+  for (const k in vol) try { const v = parseFloat(localStorage.getItem('sumi-vol-' + k)); if (v >= 0 && v <= 1) vol[k] = v; } catch (e) { /* storage blocked */ }
   const SCALE = [0, 2, 3, 7, 8, 12, 14, 15, 19, 20];
 
   function init() {
@@ -12,11 +14,12 @@ window.SUMI = window.SUMI || {};
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ac = new AC();
-    master = ac.createGain(); master.gain.value = muted ? 0 : 0.32; master.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = muted ? 0 : 0.32 * vol.sfx; master.connect(ac.destination);
+    amb = ac.createGain(); amb.gain.value = muted ? 0 : 0.32 * vol.amb; amb.connect(ac.destination);
     const src = ac.createBufferSource(); src.buffer = hiss(4); src.loop = true;
     windLp = ac.createBiquadFilter(); windLp.type = 'lowpass'; windLp.frequency.value = 620;
     wind = ac.createGain(); wind.gain.value = 0.045;
-    src.connect(windLp); windLp.connect(wind); wind.connect(master); src.start();
+    src.connect(windLp); windLp.connect(wind); wind.connect(amb); src.start();
     lastNight = -1;
   }
   function hiss(sec) {
@@ -50,6 +53,11 @@ window.SUMI = window.SUMI || {};
     s.connect(f); f.connect(v); v.connect(master); s.start(t);
   }
 
+  function level() {
+    if (!master) return;
+    master.gain.setTargetAtTime(muted ? 0 : 0.32 * vol.sfx, ac.currentTime, 0.05);
+    amb.gain.setTargetAtTime(muted ? 0 : 0.32 * vol.amb, ac.currentTime, 0.05);
+  }
   SUMI.Audio = {
     init,
     brush() { if (ok('brush', 0.09)) swish(); },
@@ -68,9 +76,15 @@ window.SUMI = window.SUMI || {};
     },
     toggleMute() {
       init(); muted = !muted;
-      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.32, ac.currentTime, 0.05);
+      level();
       try { localStorage.setItem('sumi-muted', muted ? '1' : '0'); } catch (e) { /* storage blocked */ }
       return muted;
+    },
+    volume: k => vol[k],
+    setVolume(k, v) {
+      if (!(k in vol)) return;
+      init(); vol[k] = Math.min(1, Math.max(0, +v || 0)); level();
+      try { localStorage.setItem('sumi-vol-' + k, String(vol[k])); } catch (e) { /* storage blocked */ }
     },
     get muted() { return muted; }
   };

@@ -609,10 +609,30 @@ window.SUMI = window.SUMI || {};
       dlgHead('Menu', '墨の町'),
       h('div', 'sm-stack',
         sw('Sound', () => !muted, () => { const r = api.toggleMute(); muted = typeof r === 'boolean' ? r : !muted; }),
+        slider('Game sounds', 'sfx'), slider('Wind', 'amb'),
         sw('ASCII view', () => ascii, () => { const r = api.toggleAscii(); ascii = typeof r === 'boolean' ? r : !ascii; }),
         btn('sm-line', help, 'How to play'),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.replayIntro(); }, 'Hear Genbei’s story again'),
+        btn('sm-line', backup, 'Save backup'),
         support(), again, sure)] });
+  }
+  function slider(label, key) {
+    const r = h('input'); r.type = 'range'; r.min = 0; r.max = 100; r.step = 5;
+    r.value = Math.round((api.volume ? api.volume(key) : 1) * 100);
+    r.addEventListener('input', () => api.setVolume(key, r.value / 100));
+    return h('label', 'sm-vol', h('span', '', label), r);
+  }
+  function backup() {
+    const box = h('textarea', 'sm-code'), note = h('p', 'sm-dim');
+    box.rows = 4; box.spellcheck = false; box.setAttribute('aria-label', 'Town code');
+    openDlg({ kind: 'backup', label: 'Save backup', nodes: [
+      dlgHead('Save backup', '控え'),
+      h('p', '', 'Copy your town code and keep it in your notes. To bring a town back, paste its code here and load it.'),
+      box,
+      h('div', 'sm-row',
+        btn('sm-red', () => { box.value = api.exportSave(); box.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } txt(note, ok ? 'Copied. Paste it somewhere safe.' : 'Select all of the code and copy it.'); }, 'Copy my town'),
+        btn('sm-line', () => { if (!box.value.trim()) { txt(note, 'Paste a town code first.'); return; } const r = api.importSave(box.value); if (!r.ok) txt(note, r.why); }, 'Load this code')),
+      note, okBtn('Close')] });
   }
   /* a plain link to the maker's page; nothing in the game depends on it */
   function support() {

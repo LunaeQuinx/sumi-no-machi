@@ -226,6 +226,12 @@
 @media (min-width:1000px) and (max-width:1399px),(min-width:1000px) and (max-height:839px){
   .sumi-ui.sm-wide-panel .sm-side{display:none}
 }
+/* volume sliders and the save backup */
+.sumi-ui .sm-vol{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:4px}
+.sumi-ui .sm-vol span{flex:0 0 108px}
+.sumi-ui .sm-vol input{flex:1;min-width:0;height:44px;accent-color:var(--red)}
+.sumi-ui .sm-code{width:100%;font:12px/1.4 monospace;padding:8px;border:1px solid var(--line);border-radius:4px;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text}
+
 /* travellers, the festival and the support link */
 .sumi-ui .sm-visit{margin:0 12px;border-top:0;border-bottom:2px solid var(--ink)}
 .sumi-ui .sm-dlg-visit .sm-head{align-items:flex-end}
