@@ -123,3 +123,14 @@ The overlay root has pointer-events:none; only controls take input.
 
 ## Ink edition
 This folder is a separate version of the game with its own save (`sumi-no-machi-ink-v1`). `js/ink.js` loads after `js/art.js` and replaces `Art.sprite` (4th argument: variant), `site`, `icon` for buildings and `drawPerson`. It adds `Art.ready` (promise), `Art.ground(canvas, box, scale, game)` and `Art.lamps(type, lvl)`. Pictures live in `js/ink-sprites.js` as data URIs, because image files opened from disk would block pixel reads. Repaint with `python tools/bake.py [names]`.
+
+### Added after the first ink version
+- **Buildings**: `bathhouse` 2x2 (level 13), `brewery` 3x3 (14), `theatre` 3x3 (16) in shop; `castle` 3x3 (18) in landmark. 46 quests, up to level 20.
+- **Quest rule**: a late quest must still be possible when everything is built and fully upgraded. `upgrade` counts from the moment the quest is given, so use it only early in the game.
+- **Travellers** (`DATA.VISITS`, level 3): `Sim.visitor(g)` -> `{id, person, good, n, have, ok, yes, reward, says}` or null; `Sim.answer(g, yes, now)` -> kind `no`, `promise` or `give`. After a promise they wait for as long as it takes. Event `visit` with state `come`, `left` or `thanks`. `js/main.js` walks them in along the road; `UI.visitor()` is the talk.
+- **Lantern festival** (`DATA.FESTIVAL`, level 5): `Sim.festive(g)`; homes pay `homePct` more. Event `festival` with state `start` or `end`. `UI.festival(cfg)` announces it, `Art.garland`, `Art.garlandGlow` and `Art.skyLanterns` draw it.
+- `Sim.nextQuestLevel(g)`: level at which the next quest opens, 0 when none are left.
+- **Opening** (`js/intro.js`, `SUMI.Intro`): `init(root)`, `story(done(skipped))`, `guide(n, api)`, `update(g)`. `main.js` keeps the step in the save as `tour`: 0 opening, 1 to 4 errands, 9 finished. A save without `tour` is an older town and counts as 9. `UI.hold(true)` keeps other dialogs waiting. While it plays the root has `sm-telling`; during errands `sm-errand-1` to `sm-errand-4` mark what to tap.
+- **Genbei pictures**: `js/genbei.js` (`GENBEI_PICS.greet`, `point`, `smile`). Repaint with `python tools/genbei/bake.py`.
+- **Support me**: a plain link in the Menu. Nothing in the game may depend on it.
+- **Link picture**: `link-picture.jpg`. The picture tags in `index.html` are inside a comment until the web address is known.

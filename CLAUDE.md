@@ -20,5 +20,5 @@ $g = 'C:\Users\lunaequin\AppData\Local\Programs\Python\Python313\Scripts\graphif
 
 - Local and code only. Do not use the hosted service or send files to an outside model.
 - **It misses calls between files made through `SUMI.*` or an alias** (for example `Art.drawPerson` called in `js/main.js`). Before changing a function, also Grep for its name.
-- `js/ink-sprites.js` (generated pictures) is left out on purpose. `js/ascii.js` and `tools/models.js` show no functions.
+- `js/ink-sprites.js` and `js/genbei.js` (generated pictures) are left out on purpose. `js/ascii.js` and `tools/models.js` show no functions.
 - `graphify-out/` is generated and not committed.
