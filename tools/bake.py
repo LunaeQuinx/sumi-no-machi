@@ -19,7 +19,7 @@ HEAD = '/* Painted pictures of every place, made by tools/bake.js. Do not edit b
 
 def everything():
     names = ['ground.land', 'ground.road'] + [f'site.{i}' for i in range(1, 5)]
-    for t in 'hut machiya rowhouse manor paddy woodyard teafield weaver noodle teahouse kimono market lantern well pond garden torii shrine pagoda pine sakura'.split():
+    for t in 'hut machiya rowhouse manor paddy woodyard teafield weaver noodle teahouse kimono market lantern well pond garden torii shrine pagoda bathhouse brewery theatre castle pine sakura'.split():
         for l in (1, 2, 3):
             names += [f'{t}.{l}'] + ([f'{t}.{l}.b'] if t in ('machiya', 'pine', 'sakura') else [])
     return names

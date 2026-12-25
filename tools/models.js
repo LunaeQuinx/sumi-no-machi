@@ -296,6 +296,58 @@ void model(vec3 p){                                                  // pagoda: 
   float rk=clamp(floor((s.z-.24)/.078+.5),0.,8.),rz=s.z-.24-rk*.078; add((length(vec2(length(s.xy)-(.088-.0055*rk),rz))-.0095)*.75,10.); add(box(vec3(s.x,s.y,rz),vec3(.08,.005,.005))*.8,10.); add((length(s-vec3(0,0,1.06))-.035)*.8,10.); add((length((s-vec3(0,0,1.20))*vec3(1,1,.7))-.032)*.7,10.);
   if(LVL>1){ toroAt(p,vec3(-.66,1.28,.10),.56); toroAt(p,vec3(.66,1.28,.10),.56); bush(p,vec3(1.27,.70,.12),.10); }
 }
+#elif KIND==20
+void model(vec3 p){                                                  // bathhouse: a curtained porch, a boiler chimney, buckets and firewood
+  plate(p,vec2(.94,.94),23.); float e=LVL==1?0.:LVL==2?.16:.46; vec3 c=p+vec3(0,.18,0);
+  add(box(c-vec3(0,0,.05),vec3(.84,.68,.05))-.006,5.); walls(c,vec3(0,0,.40+e*.5),vec3(.78,.62,.32+e*.5),2.,.39); add(box(c-vec3(.788,0,.24),vec3(.010,.60,.15)),4.); add(box(c-vec3(0,.628,.24),vec3(.76,.010,.15)),4.);
+  lattice(c,-.57,.645,.46,.13,.12,.045); lattice(c,.57,.645,.46,.13,.12,.045); shoji(c.yxz,.18,.795,.52,.22,.09); if(LVL>2){ pent(c,.84,.62,.84,.80,.70,0); shoji(c,-.40,.627,.96,.22,.09); shoji(c,.40,.627,.96,.22,.09); shoji(c.yxz,0.,.785,.96,.34,.09); }
+  irimoya(c,.96,.82,.74+e,.62,.10,0);
+  vec3 g=c-vec3(0,.86,0); vec3 a=g; a.x=abs(a.x)-.31; add(box(a-vec3(0,.10,.30),vec3(.030,.030,.28)),3.); add(box(g-vec3(0,.10,.58),vec3(.36,.028,.030)),3.); add(box(g-vec3(0,-.10,.66),vec3(.28,.16,.10)),2.); gable(vec3(g.y,g.x,g.z),.26,.44,.62,.92,0);
+  door(c,0.,.635,.10,.24,.46); noren(g,0.,.14,.56,.28,.13,LVL>2?13.:7.);
+  vec3 h=p-vec3(-.66,-.68,0); float H=LVL==1?1.72:LVL==2?1.95:2.35; add(max(length(h.xy)-.085+.018*h.z/H-.004*smoothstep(.3,.5,abs(fract(h.z/.09)-.5)),abs(h.z-H*.5)-H*.5)*.9,6.); add(cyl(h-vec3(0,0,H),.090,.028),3.); add(cyl(h-vec3(0,0,H+.01),.052,.030),12.);
+  for(float i=0.;i<3.;i++) add(cap(p,vec3(.86,-.50,.06+.075*i),vec3(.86,.02-.05*i,.06+.075*i),.036),4.); for(float i=0.;i<3.;i++) barrel(p,vec3(-.78+.15*i,.74+.03*mod(i,2.),.01),.050); if(LVL>1){ barrel(p,vec3(-.70,.73,.15),.046); toroAt(p,vec3(.76,.76,0.),.52); }
+  chochin(p,vec3(.44,.80,.46),.055,8.); if(LVL>1) chochin(p,vec3(-.44,.80,.46),.055,8.); if(LVL>2) flag(p,vec3(.60,.88,0.),.90,7.);
+}
+#elif KIND==21
+void keg(vec3 p,vec3 c,float r){ vec3 q=p-c-vec3(0,0,r*1.15); if(length(q)>r*2.4){ add(length(q)-r*1.9,17.); return; } add((cyl(q,r,r*1.12)-.006+.006*vn(vec2(atan(q.y,q.x)*18.,q.z*30.)))*.8,17.); add(cyl(vec3(q.xy,abs(q.z)-r*.72),r+.008,.010)*.8,3.); add(cyl(q,r+.007,r*.34)*.8,13.); add(cyl(q-vec3(0,0,r*1.13),r*.80,.012),14.); }
+void model(vec3 p){                                                  // sake brewery: a white storehouse, a brewing room with its chimney, vats and straw kegs
+  plate(p,vec2(1.42,1.42),21.); float e=LVL==1?0.:LVL==2?.16:.44; vec3 k=p+vec3(.34,.50,0);
+  add(box(k-vec3(0,0,.04),vec3(1.02,.66,.04))-.008,5.); add(box(k-vec3(0,0,.48+e*.5),vec3(.96,.60,.42+e*.5)),2.); vec3 a=k; a.x=abs(a.x); add(box(a-vec3(.96,.60,.48+e*.5),vec3(.030,.030,.42+e*.5)),3.);
+  add(box(k-vec3(0,.606,.24),vec3(.94,.010,.17)),12.); add(max(box(vec3(rep(k.x,.12),k.y-.618,k.z-.24),vec3(.012,.008,.17)),abs(k.x)-.94),4.); add(box(k-vec3(0,.615,.42),vec3(.95,.018,.016)),4.);
+  door(k,-.10,.61,.06,.24,.56); noren(k,-.10,.70,.68,.30,.13,7.); lattice(k,-.66,.612,.60,.16,.10,.05); lattice(k,.56,.612,.60,.20,.10,.05); if(LVL>2){ pent(k,1.02,.60,.84,.86,.76,0); lattice(k,-.42,.612,1.08,.26,.10,.055); lattice(k,.42,.612,1.08,.26,.10,.055); }
+  gable(k,1.12,.80,.92+e,1.42+e,0); { vec3 b=k-vec3(-.10,.84,.86); add((length(b)-.115-.022*vn(vec2(atan(b.y,b.x)*22.,b.z*70.)))*.6,16.); add(cap(k,vec3(-.10,.84,.95),vec3(-.10,.78,1.02),.006),3.); }
+  vec3 w=p-vec3(.94,.06,0); walls(w,vec3(0,0,.32),vec3(.37,.92,.28),4.,.31); shoji(w.yxz,-.40,.375,.40,.20,.10); shoji(w.yxz,.34,.375,.40,.24,.10); door(w,0.,.925,.04,.17,.42); gable(vec3(w.y,w.x,w.z),1.04,.52,.60,.95,0); add(box(w-vec3(0,-.30,1.02),vec3(.09,.20,.09)),4.); gable(vec3(w.y+.30,w.x,w.z),.26,.17,1.12,1.24,0);
+  vec3 h=p-vec3(1.10,-1.18,0); float H=LVL==1?1.95:LVL==2?2.15:2.60; vec2 hq=abs(h.xy); add(max(max(hq.x,hq.y)-.115+.030*h.z/H-.005*smoothstep(.3,.5,abs(fract(h.z/.075)-.5)),abs(h.z-H*.5)-H*.5)*.85,6.); add(box(h-vec3(0,0,H),vec3(.105,.105,.030)),5.); add(box(h-vec3(0,0,H+.02),vec3(.055,.055,.030)),12.);
+  for(float i=0.;i<(LVL>1?4.:2.);i++) barrel(p,vec3(-1.22+.33*i,.52+.04*mod(i,2.),.01),.125); // vats drying in the yard
+  vec3 kg=vec3(-1.12,1.14,0.); for(float i=0.;i<3.;i++) keg(p,kg+vec3(.25*i,0,0),.105); if(LVL>1) for(float i=0.;i<2.;i++) keg(p,kg+vec3(.125+.25*i,0,.245),.105); if(LVL>2) keg(p,kg+vec3(.25,0,.49),.105);
+  bench(p,vec3(.02,1.18,0.),.20,4.); if(LVL>1) flag(p,vec3(.30,.92,0.),1.05,13.); chochin(k,vec3(.24,.80,.58),.062,8.); if(LVL>2){ chochin(k,vec3(-.46,.80,.58),.062,8.); toroAt(p,vec3(.40,1.20,0.),.62); }
+}
+#elif KIND==22
+void model(vec3 p){                                                  // theatre: painted boards over the doors, a drum turret, banners along the street
+  plate(p,vec2(1.42,1.42),23.); float e=LVL==1?0.:LVL==2?.16:.50; vec3 c=p+vec3(0,.34,0); add(box(c-vec3(0,0,.06),vec3(1.20,.94,.06))-.008,5.);
+  walls(c,vec3(0,0,.60+e*.5),vec3(1.12,.86,.50+e*.5),2.,.37); add(box(c-vec3(1.13,0,.30),vec3(.012,.84,.18)),4.); shoji(c.yxz,-.36,1.13,.72,.24,.12); shoji(c.yxz,.36,1.13,.72,.24,.12); if(LVL>2) shoji(c.yxz,0.,1.13,1.28,.44,.10);
+  for(float i=-1.;i<2.;i++){ door(c,i*.62,.865,.10,.20,.46); noren(c,i*.62,.92,.60,.24,.09,i==0.?13.:15.); }
+  pent(c,1.18,.86,1.16,.74,.62,0); float s=.310,id=clamp(floor(c.x/s+.5),-3.,3.); vec3 b=vec3(c.x-s*id,c.y-.90,c.z-.93-e*.35); float in1=max(abs(c.x)-1.08,0.); // painted boards, one for each player on stage
+  add(box(b,vec3(.128,.014,.135+e*.15))+in1,3.); float m=mod(id+9.,4.); add(box(b-vec3(0,.012,0),vec3(.112,.008,.118+e*.15))+in1,m<1.?14.:m<2.?13.:m<3.?2.:7.); add(max(length((b.xz-vec2(0,-.015))*vec2(1.,.8))-.058,abs(b.y-.022)-.004)*.8+in1,m<1.?15.:m<2.?14.:m<3.?13.:2.);
+  irimoya(c,1.32,1.04,1.10+e,.84,.12,0);
+  { vec3 t=c-vec3(0,.70,1.50+e); add(box(t+vec3(0,0,.10),vec3(.32,.21,.12)),4.); add(box(t-vec3(0,0,.12),vec3(.29,.18,.15)),15.); add(max(abs(length(t.xz-vec2(0,.12))-.075)-.016,abs(t.y-.183)-.006)*.8,2.); add(max(abs(length(t.yz-vec2(0,.12))-.065)-.014,abs(t.x-.293)-.006)*.8,2.); add(box(vec3(abs(t.xy)-vec2(.30,.19),t.z-.12),vec3(.018,.018,.20)),3.); add(box(t-vec3(0,0,.29),vec3(.32,.21,.014)),3.); if(LVL>1) hip(t,.38,.27,.34,.20,.05,0); add(min(cap(t,vec3(-.26,.20,.0),vec3(-.36,.24,.62),.009),cap(t,vec3(.26,.20,.0),vec3(.36,.24,.62),.009)),3.); }
+  flag(p,vec3(-1.30,1.24,0.),1.25,13.); flag(p,vec3(-.94,1.30,0.),1.15,14.); flag(p,vec3(.80,1.30,0.),1.15,7.); flag(p,vec3(1.16,1.24,0.),1.25,15.); if(LVL>1){ flag(p,vec3(-.58,1.34,0.),1.10,7.); flag(p,vec3(.46,1.34,0.),1.10,13.); }
+  for(float i=0.;i<(LVL>1?6.:4.);i++){ float n=LVL>1?6.:4.; chochin(c,vec3((i-(n-1.)*.5)*(LVL>1?.40:.60),1.20,.50),.062,mod(i,2.)<1.?13.:8.); }
+}
+#elif KIND==23
+void model(vec3 p){                                                  // small castle: a white keep on a leaning stone base
+  plate(p,vec2(1.42,1.42),23.); float bh=.44+.08*float(LVL),N=float(LVL)+1.; vec2 a=abs(p.xy); float m=max(a.x,a.y),al=a.x>a.y?p.y:p.x; float zz=clamp(p.z/bh,0.,1.),row=floor(p.z/.105);
+  float jt=.016*smoothstep(.38,.5,abs(fract(p.z/.105)-.5))+.016*smoothstep(.40,.5,abs(fract(al/.19+.5*mod(row,2.)+.18*sin(row*7.))-.5)); add(max((m-(1.02-.25*pow(zz,.62))+jt+.012*(fbm(vec2(al,p.z)*9.)-.5))*.80,p.z-bh),5.);
+  steps(p,0.,.72,.20,bh,7.); add(box(p-vec3(0,0,bh),vec3(.76,.76,.020)),5.); float pz=bh,ez=bh;
+  for(float i=0.;i<N;i++){ vec2 w=vec2(.70,.60)-.115*i; ez=bh+.46+.62*i; float hz=(ez-pz)*.5+.03; vec3 q=p-vec3(0,0,(ez+pz)*.5); float bb=max(abs(q.z)-1.05,max(a.x,a.y)-w.x-.35); if(bb>.2){ add(bb,2.); pz=ez; continue; }
+    add(box(q,vec3(w,hz)),2.); add(box(p-vec3(0,0,ez-.305),vec3(w+.010,.014)),3.); float n=i>1.?1.:2.,sp=i>1.?.25:i>0.?.23:.27; float zw=ez-.215;
+    add(box(vec3(repn(p.x,sp,n),a.y-w.y,p.z-zw),vec3(.070,.010,.056)),12.); add(max(box(vec3(rep(p.x,.035),a.y-w.y-.010,p.z-zw),vec3(.008,.008,.056)),abs(repn(p.x,sp,n))-.070),4.); add(box(vec3(a.x-w.x,repn(p.y,sp,n),p.z-zw),vec3(.010,.070,.056)),12.); add(max(box(vec3(a.x-w.x-.010,rep(p.y,.035),p.z-zw),vec3(.008,.008,.056)),abs(repn(p.y,sp,n))-.070),4.);
+    if(i<N-.5&&i<N-1.) hip(p,w.x+.16,w.y+.16,ez,.24,.09,0); else irimoya(p,w.x+.19,w.y+.19,ez,.50,.11,0); pz=ez; }
+  { float gz=bh+.52; vec3 g=p-vec3(0,.60,gz); add(max(box(g-vec3(0,.0,.13),vec3(.24,.10,.14)),(g.z-.24+.86*abs(g.x))*.75),2.); add(box(g-vec3(0,.105,.10),vec3(.035,.010,.045)),12.); gable(vec3(g.y+.06,g.x,g.z),.21,.33,-.01,.29,0); }      // a gable over the entrance
+  door(p,0.,.606,bh,.13,.26); float tw=N-1.,tz=ez+.50*1.12+.150,gl=(.70-.115*tw+.19)-(.60-.115*tw+.19)*.50; { vec3 f=p-vec3(0,0,tz); f.x=abs(f.x)-gl+.045; add(cap(f,vec3(.01,0,-.02),vec3(.012,0,.080),.034)*.8,14.); add(cap(f,vec3(.012,0,.080),vec3(-.045,0,.150),.017)*.8,14.); }     // golden fish on the ridge
+  toroAt(p,vec3(-.50,1.24,0.),.66); toroAt(p,vec3(.50,1.24,0.),.66); if(LVL>1){ for(float i=-1.;i<2.;i+=2.){ vec3 t=p-vec3(1.16*i,1.10,0.); add(box(t-vec3(0,0,.20),vec3(.17,.17,.20)),2.); add(box(t-vec3(0,0,.08),vec3(.18,.18,.08)),5.); add(box(vec3(abs(t.x)-.0,abs(t.y)-.172,t.z-.28),vec3(.05,.006,.035)),12.); add(box(vec3(abs(t.x)-.172,t.y,t.z-.28),vec3(.006,.05,.035)),12.); hip(t,.27,.27,.40,.20,.05,0); } }
+  if(LVL>2){ flag(p,vec3(-.82,1.32,0.),1.05,13.); flag(p,vec3(.74,1.32,0.),1.05,13.); } rock(p,vec3(1.22,.30,0.),vec3(.12,.10,.09)); bush(p,vec3(1.20,-.10,.03),.13); bush(p,vec3(-1.20,.52,.03),.11);
+}
 #else
 void model(vec3 p){                                                  // scaffolding; LVL 1..4 = 1x1, 2x1, 2x2, 3x3
   vec2 h=LVL==1?vec2(.5):LVL==2?vec2(1.,.5):LVL==3?vec2(1.):vec2(1.5); float H=LVL==1?.75:LVL==2?1.0:LVL==3?1.12:1.45; plate(p,h-.06,21.); vec2 e=h-.10; vec2 a=abs(p.xy);
