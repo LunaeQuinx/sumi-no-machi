@@ -104,8 +104,36 @@ window.SUMI = window.SUMI || {};
     wipe(m); m.fillStyle = '#000'; m.beginPath(); let any = false;
     for (const k in g.roads) { if (!g.roads[k]) continue; any = true; const [x, y] = k.split(',').map(Number), e = 0.10; patch(m, x + e, y + e, x + 1 - e, y + 1 - e, 0.17); if (g.roads[(x + 1) + ',' + y]) patch(m, x + 0.6, y + e, x + 1.4, y + 1 - e, 0.17); if (g.roads[x + ',' + (y + 1)]) patch(m, x + e, y + 0.6, x + 1 - e, y + 1.4, 0.17); }
     m.fill('nonzero'); if (any) lay('ground.road', 1.1, 'rgb(58,48,38)', 0.085);
+    plain(c); world(c); paved(c, g.roads);
     plain(c); c.globalAlpha = 1;
   };
+
+  /* stone and timber are laid over the earth, tile by tile; the dirt shows round the edges */
+  function paved(c, roads) {
+    const quad = (a, b, d, e) => { c.beginPath(); outline(c, [at(a, b), at(d, b), at(d, e), at(a, e)]); c.fill(); c.stroke(); };
+    c.lineJoin = 'round';
+    for (const k in roads) {
+      const kind = roads[k]; if (kind !== 2 && kind !== 3) continue;
+      const [x, y] = k.split(',').map(Number), same = (i, j) => roads[i + ',' + j] === kind, w = same(x - 1, y), e = same(x + 1, y), n = same(x, y - 1), s = same(x, y + 1);
+      const a0 = x + (w ? 0 : 0.13), a1 = x + (e ? 1 : 0.87), b0 = y + (n ? 0 : 0.13), b1 = y + (s ? 1 : 0.87);
+      c.strokeStyle = 'rgba(40,34,30,.62)'; c.lineWidth = 0.8;
+      if (kind === 2) {
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {                        // three uneven courses of flags
+          const off = (j % 2) * 0.12, u0 = a0 + (a1 - a0) * Math.max(0, i / 3 - off), u1 = a0 + (a1 - a0) * (i === 2 ? 1 : (i + 1) / 3 - off), q = hs(x * 3 + i, y * 3 + j);
+          const tone = 158 + Math.floor(q * 42); c.fillStyle = `rgb(${tone},${tone - 4},${tone - 14})`;
+          quad(u0 + 0.025, b0 + (b1 - b0) * j / 3 + 0.025, u1 - 0.015 - q * 0.02, b0 + (b1 - b0) * (j + 1) / 3 - 0.02);
+        }
+      } else {
+        const alongX = (w || e) && !(n || s);                                            // planks lie across the way you walk
+        for (let i = 0; i < 6; i++) {
+          const q = hs(x * 7 + i, y * 5), tone = Math.floor(q * 34);
+          c.fillStyle = `rgb(${132 + tone},${96 + tone},${64 + Math.floor(tone * 0.7)})`;
+          if (alongX) quad(a0 + (a1 - a0) * i / 6 + 0.008, b0, a0 + (a1 - a0) * (i + 1) / 6 - 0.008, b1);
+          else quad(a0, b0 + (b1 - b0) * i / 6 + 0.008, a1, b0 + (b1 - b0) * (i + 1) / 6 - 0.008);
+        }
+      }
+    }
+  }
 
   /* ---------- townspeople: a few strokes each, walking ---------- */
   const INK = 'rgba(24,20,18,.9)', ROBE = ['#59423f', '#6d655b', '#3c4654', '#7a4a3c', '#57544e'];

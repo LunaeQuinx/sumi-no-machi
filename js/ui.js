@@ -10,7 +10,7 @@ window.SUMI = window.SUMI || {};
   const D = () => SUMI.DATA || {};
   const defOf = id => (D().BUILDINGS || {})[id] || null;
   const GOODS = ['rice', 'wood', 'tea', 'cloth'];
-  const CATS = [['home', 'Homes'], ['work', 'Work'], ['shop', 'Shops'], ['deco', 'Decor'], ['landmark', 'Landmarks']];
+  const CATS = [['road', 'Roads'], ['home', 'Homes'], ['work', 'Work'], ['shop', 'Shops'], ['deco', 'Decor'], ['landmark', 'Landmarks']];
   const catOf = d => { const c = String(d.cat || ''); return /^home/.test(c) ? 'home' : c; };
 
   /* ---------- constant icons ---------- */
@@ -347,7 +347,7 @@ window.SUMI = window.SUMI || {};
     for (const k in E.tabs) attr(E.tabs[k], 'aria-pressed', k === t);
     const B = D().BUILDINGS || {};
     const ids = Object.keys(B).filter(id => id !== 'road' && catOf(B[id]) === t).sort((a, b) => (B[a].unlock || 1) - (B[b].unlock || 1));
-    cards = ids.map(buildItem);
+    cards = t === 'road' ? (D().ROADS || []).map(roadItem) : ids.map(buildItem);
     E.items.replaceChildren(...cards.map(c => c.el));
     E.items.scrollLeft = 0;
     if (G) for (const c of cards) c.update();
@@ -370,6 +370,20 @@ window.SUMI = window.SUMI || {};
       reason = locked ? 'Unlocks at level ' + d.unlock : d.max && count >= d.max ? 'You have the most allowed (' + d.max + ')' : lack(d.cost, G);
       txt(wt, reason); show(why, reason); show(lockI, locked);
       off(el, !!reason); cls(el, 'sm-locked', locked); cost.update(G);
+    } };
+  }
+
+  function roadItem(r) {
+    const cost = costRow({ coins: r.cost }), why = h('span', 'sm-why'), wt = h('span'), lockI = icon('lock'); why.append(lockI, wt);
+    let reason = '';
+    const el = btn('sm-item', () => { if (reason) toast(r.name + ': ' + reason + '.'); else tell(api.startRoad(r.id)); },
+      h('span', 'sm-ihead', h('span', 'sm-art sm-road sm-road-' + r.id), h('span', '', h('b', '', r.name), h('span', 'sm-dim', 'Each tile'))),
+      h('span', 'sm-lines', h('span', '', r.desc)), h('span', 'sm-ifoot', cost.el, h('span', 'sm-dim', 'Drag to paint'), why));
+    el.dataset.id = 'road' + r.id;
+    return { id: 'road' + r.id, el, update() {
+      const locked = G.level < r.unlock;
+      reason = locked ? 'Unlocks at level ' + r.unlock : lack({ coins: r.cost }, G);
+      txt(wt, reason); show(why, reason); show(lockI, locked); off(el, !!reason); cls(el, 'sm-locked', locked); cost.update(G);
     } };
   }
 
@@ -671,7 +685,7 @@ window.SUMI = window.SUMI || {};
       if (f) (on ? E.mNo : E.bBuild).focus({ preventScroll: true });
     }
     if (on) {
-      const d = mode.type && defOf(mode.type), nm = d ? d.name : 'building', rc = D().ROAD_COST;
+      const d = mode.type && defOf(mode.type), nm = d ? d.name : 'building', rk = (D().ROADS || []).find(r => r.id === mode.road), rc = rk ? rk.cost : D().ROAD_COST;
       txt(E.mT, k === 'place' ? 'Place: ' + nm : k === 'move' ? 'Move: ' + nm : k === 'road' ? 'Paint roads' : 'Erase roads');
       const bad = mode.valid === false;
       txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? 'Good spot. Tap or drag on the town to change it.' :
@@ -694,7 +708,7 @@ window.SUMI = window.SUMI || {};
     E.bBuild = nb('build', 'Build', e => { if (panel === 'build') setPanel(null); else { openBuild(); if (e.detail === 0) E.tabs[tab].focus(); } });
     E.bQuests = nb('quests', 'Quests', e => { if (panel === 'quests') setPanel(null); else { openQuests(); if (e.detail === 0) E.qpanel.focus(); } });
     E.badge = h('span', 'sm-badge'); E.badge.hidden = true; E.bQuests.append(E.badge);
-    E.nav = h('div', 'sm-navs', E.bBuild, nb('road', 'Road', () => tell(api.startRoad())), nb('erase', 'Erase', () => tell(api.startErase())), E.bQuests, nb('menu', 'Menu', menu));
+    E.nav = h('div', 'sm-navs', E.bBuild, nb('erase', 'Erase', () => tell(api.startErase())), E.bQuests, nb('menu', 'Menu', menu));
 
     E.mT = h('b'); E.mS = h('span'); E.mS.setAttribute('aria-live', 'polite');
     E.mYes = btn('sm-red', () => { if (isOff(E.mYes)) toast(mode.why || 'It does not fit here.'); else tell(api.confirmPlace()); });

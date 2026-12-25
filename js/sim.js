@@ -89,14 +89,14 @@ window.SUMI = window.SUMI || {};
     return null;
   }
   // '' when the footprint is free, otherwise why not.
-  function blocked(g, w, h, x, y, ignoreId) {
+  function blocked(g, w, h, x, y, ignoreId, roadsOk) {
     var i, j, b;
     if (!inGrid(x, y) || !inGrid(x + w - 1, y + h - 1)) return 'That is beyond the edge of the paper.';
     for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) if (!owned(g, plotAt(i, j))) return 'That land is not yours yet.';
     for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) {
       b = at(g, i, j);
       if (b && b.id !== ignoreId) return 'Something already stands there.';
-      if (own(g.roads, key(i, j))) return 'A road runs through there.';
+      if (!roadsOk && own(g.roads, key(i, j))) return 'A road runs through there.';
     }
     return '';
   }
@@ -376,7 +376,7 @@ window.SUMI = window.SUMI || {};
 
     if (isObj(s.roads)) for (k in s.roads) {
       var m = own(s.roads, k) && s.roads[k] && /^(\d{1,3}),(\d{1,3})$/.exec(k);
-      if (m && !blocked(g, 1, 1, +m[1], +m[2])) g.roads[key(+m[1], +m[2])] = 1;
+      if (m && !blocked(g, 1, 1, +m[1], +m[2])) g.roads[key(+m[1], +m[2])] = roadKind(s.roads[k]).id;
     }
     else (S.roads || []).forEach(function (r) { if (!blocked(g, 1, 1, r[0], r[1])) g.roads[key(r[0], r[1])] = 1; });
     if (!homes(g)) rescueHome(g);
@@ -480,16 +480,23 @@ window.SUMI = window.SUMI || {};
     tick(g, g.now);
     return { ok: true, why: '', b: b };
   }
-  function canRoad(g, x, y) {
-    if (inGrid(x, y) && own(g.roads, key(x, y))) return fail('There is already a road here.');
-    var why = blocked(g, 1, 1, x, y) || shortOf(g, { coins: D().ROAD_COST || 0 });
+  function roadKind(type) {
+    var all = D().ROADS || [], i;
+    for (i = 0; i < all.length; i++) if (all[i].id === type) return all[i];
+    return { id: 1, cost: D().ROAD_COST || 0, unlock: 1 };
+  }
+  function canRoad(g, x, y, type) {
+    var k = roadKind(type);
+    if (inGrid(x, y) && own(g.roads, key(x, y)) && g.roads[key(x, y)] === k.id) return fail('There is already a road here.');
+    if (g.level < k.unlock) return fail('Unlocks at level ' + k.unlock + '.');
+    var why = blocked(g, 1, 1, x, y, null, true) || shortOf(g, { coins: k.cost });
     return why ? fail(why) : { ok: true, why: '' };
   }
-  function setRoad(g, x, y) {
-    var c = canRoad(g, x, y);
+  function setRoad(g, x, y, type) {
+    var c = canRoad(g, x, y, type), k = roadKind(type);
     if (!c.ok) return c;
-    pay(g, { coins: D().ROAD_COST || 0 });
-    g.roads[key(x, y)] = 1;
+    pay(g, { coins: k.cost });
+    g.roads[key(x, y)] = k.id;
     refreshQuests(g);
     return c;
   }

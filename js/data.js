@@ -486,6 +486,12 @@
     GRID: 24,
     PLOT: 6,
     ROAD_COST: ROAD_COST,
+    // road kinds, stored per tile as 1, 2, 3. Painting another kind over a road swaps it and charges again.
+    ROADS: [
+      { id: 1, name: 'Dirt road', cost: ROAD_COST, unlock: 1, desc: 'Packed earth. Cheap and honest.' },
+      { id: 2, name: 'Stone path', cost: 8, unlock: 3, desc: 'Flat river stones, dry underfoot.' },
+      { id: 3, name: 'Wooden walkway', cost: 15, unlock: 6, desc: 'Cedar planks for a fine street.' }
+    ],
     START: START,
     GOODS: GOODS,
     BUILDINGS: BUILDINGS,

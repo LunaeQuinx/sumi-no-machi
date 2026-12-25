@@ -226,6 +226,12 @@
 @media (min-width:1000px) and (max-width:1399px),(min-width:1000px) and (max-height:839px){
   .sumi-ui.sm-wide-panel .sm-side{display:none}
 }
+/* road swatches in the Build drawer */
+.sumi-ui .sm-road{width:52px;height:52px;border-radius:4px;border:1px solid var(--line);flex:none}
+.sumi-ui .sm-road-1{background:#b7a284}
+.sumi-ui .sm-road-2{background:linear-gradient(90deg,transparent 15px,#6b655c 15px 17px,transparent 17px) 0 0/18px 34px,linear-gradient(#6b655c 2px,transparent 2px) 0 0/100% 17px,#b3ada0}
+.sumi-ui .sm-road-3{background:repeating-linear-gradient(90deg,#9a7250 0 9px,#5a3f2a 9px 10px)}
+
 /* volume sliders and the save backup */
 .sumi-ui .sm-vol{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:4px}
 .sumi-ui .sm-vol span{flex:0 0 108px}

@@ -433,7 +433,7 @@ window.SUMI = window.SUMI || {};
       if (sx < 60 || sx > W - 60 || sy < 130 || sy > H - 170) lookAt(wx, wy);
       checkGhost();
     },
-    startRoad() { setMode({ mode: 'road' }); }, startErase() { setMode({ mode: 'erase' }); },
+    startRoad(road) { setMode({ mode: 'road', road: road || 1 }); }, startErase() { setMode({ mode: 'erase' }); },
     confirmPlace() {
       if (!ghost) return;
       const type = ghost.type, moving = mode.mode === 'move';
@@ -542,7 +542,7 @@ window.SUMI = window.SUMI || {};
     const start = lastRoad === null; lastRoad = k;
     let r;
     if (mode.mode === 'erase') { if (!isRoad(x, y)) return; r = Sim.clearRoad(g, x, y); }
-    else { if (isRoad(x, y)) return; r = Sim.setRoad(g, x, y); }
+    else { if (g.roads[k] === mode.road) return; r = Sim.setRoad(g, x, y, mode.road); }
     if (r.ok) { groundDirty = true; Snd.brush(); refresh(); } else if (start) fail(r);
   }
   const painting = () => mode.mode === 'road' || mode.mode === 'erase';
