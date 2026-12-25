@@ -43,25 +43,119 @@ const sheet = (w, h, p) => { const o = document.createElement('canvas'); o.width
 function kanji(s, gap, col) { const p = s * .15, [o, g] = sheet(s * 2.86 + gap * 2, s * 1.03, p); let x = 0; for (const [k, z, dy] of [['sumi', 1.03, 0], ['no', .80, .15], ['machi', 1.0, .01]]) { g.save(); g.translate(x, dy * s); g.scale(s * z / 100, s * z / 100); for (const q of KANJI[k]) stroke(g, q[0], q[1] * (k === "sumi" ? 1.14 : k === "no" ? 1.42 : 1.26), q[2], q[3], q[4], col); g.restore(); x += s * z + gap; } o.pad = p; return o; }
 function latin(text, s, col) { const adv = [...text].reduce((a, k) => a + LATIN[k][0], 0), p = s * .2, [o, g] = sheet(adv * s / 100, s * .8, p); let x = 0; for (const k of text) { const L = LATIN[k]; g.save(); g.scale(s / 100, s / 100); g.translate(x, (hs(x, 3) - .5) * 3); for (const q of L.slice(1)) stroke(g, q[0], 11.5, q[1], q[2], .12, col); g.restore(); x += L[0]; } o.pad = p; return o; }
 
-  function lettering() {                 // painted once, then reused
-    if (!art) { n = 5; art = [kanji(190, 38, '#fbf3df'), latin('Sumi no Machi', 106, '#fbf3df')]; art[0].className = 'sm-tkanji'; art[1].className = 'sm-tlatin'; }
-    return art;
-  }
-
   function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; }
   function button(cls, fn, ...kids) { const b = el('button', 'sm-b ' + cls, ...kids); b.type = 'button'; b.addEventListener('click', fn); return b; }
-  function close() { if (!E) return; const e = E; E = null; root.classList.remove('sm-titled'); e.classList.add('sm-gone'); e.inert = true; setTimeout(() => e.remove(), 500); }
+
+  /* the name written downward, as on a hanging scroll */
+  function lettering() {
+    if (art) return art;
+    n = 5; const S = 190, gap = S * 0.1, pad = S * 0.16;
+    const [v, g] = sheet(S * 1.12, S * 2.83 + gap * 2, pad); let y = 0;
+    for (const [k, z, dx] of [['sumi', 1.03, 0.03], ['no', 0.80, 0.14], ['machi', 1.0, 0.03]]) {
+      g.save(); g.translate(dx * S, y); g.scale(S * z / 100, S * z / 100);
+      for (const q of KANJI[k]) stroke(g, q[0], q[1] * (k === 'sumi' ? 1.14 : k === 'no' ? 1.42 : 1.26), q[2], q[3], q[4], '#17120e');
+      g.restore(); y += S * z + gap;
+    }
+    v.className = 'sm-tkanji';
+    const l = latin('Sumi no Machi', 80, '#17120e'); l.className = 'sm-tlatin';
+    return (art = [v, l]);
+  }
+
+  /* ---------- the painting behind the menu ---------- */
+  const PAPER = '#efe6d2';
+  function mulberry(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function ridge(g, W, H, base, high, colour, seed) {          // one range of hills, dense at the crest and lost in mist below
+    const fill = g.createLinearGradient(0, base - high, 0, base + high * 0.9);
+    fill.addColorStop(0, colour); fill.addColorStop(1, 'rgba(239,230,210,0)');
+    g.fillStyle = fill; g.beginPath(); g.moveTo(0, H);
+    for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, base - high * (0.15 + 0.85 * Math.pow(vn(x / (W * 0.19) + seed, seed * 3), 1.5)) - 6 * vn(x / 22, seed));
+    g.lineTo(W, H); g.fill();
+  }
+  function peak(g, x, y, w, h) {                                // the far mountain, snow left as bare paper
+    const side = (dir, f) => [x + dir * w / 2 * Math.pow(f, 1.25) + dir * w * 0.04, y + h * f];
+    g.beginPath(); g.moveTo(x - w * 0.04, y);
+    g.lineTo(x + w * 0.04, y); for (let i = 1; i <= 20; i++) g.lineTo(...side(1, i / 20)); for (let i = 20; i >= 1; i--) g.lineTo(...side(-1, i / 20)); g.closePath();
+    const c = g.createLinearGradient(0, y, 0, y + h); c.addColorStop(0, 'rgba(54,70,96,.78)'); c.addColorStop(1, 'rgba(54,70,96,0)'); g.fillStyle = c; g.fill();
+    g.save(); g.clip(); g.fillStyle = '#fbf7ec'; g.beginPath(); g.moveTo(x - w, y - 4); g.lineTo(x + w, y - 4);
+    for (let i = 12; i >= 0; i--) g.lineTo(x - w * 0.2 + w * 0.4 * i / 12, y + h * (i % 2 ? 0.23 : 0.18) + 8 * vn(i, 4));
+    g.closePath(); g.fill(); g.restore();
+  }
+  function mist(g, W, y, h) { const m = g.createLinearGradient(0, y - h, 0, y + h); m.addColorStop(0, 'rgba(239,230,210,0)'); m.addColorStop(0.5, 'rgba(239,230,210,.92)'); m.addColorStop(1, 'rgba(239,230,210,0)'); g.fillStyle = m; g.fillRect(0, y - h, W, h * 2); }
+  function waves(g, W, H, top, r) {                             // seigaiha: the river that took the town
+    for (let row = 0, y = top + r; y < H + r; row++, y += r * 0.5) {
+      for (let x = (row % 2) * r; x < W + r; x += r * 2) {
+        g.globalAlpha = Math.min(1, 0.25 + row * 0.22);
+        for (let k = 4; k >= 1; k--) { g.beginPath(); g.arc(x, y, r * k / 4, Math.PI, 0); g.fillStyle = k % 2 ? PAPER : '#3d5a78'; g.fill(); }
+      }
+    }
+    g.globalAlpha = 1;
+  }
+  function village(g, cx, base, k) {                            // the game's own painted buildings, standing on a hill
+    g.save(); g.translate(cx, base); g.scale(1, 0.3);
+    const hill = g.createRadialGradient(0, 0, 10, 0, 0, 280 * k); hill.addColorStop(0, 'rgba(92,96,68,.55)'); hill.addColorStop(0.65, 'rgba(92,96,68,.28)'); hill.addColorStop(1, 'rgba(92,96,68,0)');
+    g.fillStyle = hill; g.beginPath(); g.arc(0, 0, 280 * k, 0, 7); g.fill(); g.restore();
+    const set = [['pagoda', 3, 62, -92], ['pine', 3, -172, -52], ['machiya', 2, -96, -46], ['sakura', 3, 178, -44], ['teahouse', 2, 150, -18], ['hut', 2, -186, -2], ['torii', 2, -40, 4], ['machiya', 1, 62, 8], ['hut', 1, -112, 30], ['lantern', 2, 8, 34], ['pine', 2, 196, 30], ['sakura', 2, -214, 40]];
+    for (const [type, lvl, x, y] of set) {
+      const sp = SUMI.Art.sprite(type, lvl, 3), d = SUMI.DATA.BUILDINGS[type], mx = sp.ax + (d.w - d.h) * 16, my = sp.ay + (d.w + d.h - 2) * 8;
+      g.drawImage(sp.canvas, cx + (x - mx) * k, base + (y - my) * k, sp.w * k, sp.h * k);
+    }
+  }
+  function paint(cv) {
+    const W = window.innerWidth, H = window.innerHeight, d = Math.min(2, window.devicePixelRatio || 1), tall = H > W, short = H <= 520;
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+    const g = cv.getContext('2d'), r = mulberry(7); g.scale(d, d); g.imageSmoothingQuality = 'high';
+    g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+    const sx = W * (tall ? 0.22 : 0.60), sy = H * (tall ? 0.11 : 0.24), sr = Math.min(W, H) * (tall ? 0.17 : 0.15);
+    g.fillStyle = '#b9402c'; g.beginPath(); g.arc(sx, sy, sr, 0, 7); g.fill();
+    const base = H * (tall ? 0.615 : short ? 0.72 : 0.68);
+    peak(g, W * (tall ? 0.36 : 0.42), base - H * (tall ? 0.30 : 0.40), Math.max(W * 0.55, H * 0.8), H * (tall ? 0.32 : 0.42));
+    ridge(g, W, H, base - H * 0.07, H * 0.13, 'rgba(70,84,104,.55)', 2);
+    mist(g, W, base - H * 0.07, H * 0.06);
+    ridge(g, W, H, base + H * 0.02, H * 0.11, 'rgba(48,52,56,.62)', 9);
+    mist(g, W, base + H * 0.03, H * 0.07);
+    village(g, W * (tall ? 0.5 : 0.56), base + H * 0.03, tall ? W / 620 : Math.min(W / 1150, H / 620) * 1.1);
+    waves(g, W, H, H * (tall ? 0.68 : 0.82), Math.max(22, Math.min(W, H) * 0.055));
+    for (let i = 0; i < W * H / 260; i++) {                     // washi: fibres and flecks
+      const x = r() * W, y = r() * H, a = r() * 6.3, len = 2 + r() * 7;
+      g.strokeStyle = r() < 0.5 ? 'rgba(120,96,60,.13)' : 'rgba(255,252,240,.35)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke();
+    }
+    const edge = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6); edge.addColorStop(0, 'rgba(90,66,36,0)'); edge.addColorStop(1, 'rgba(90,66,36,.28)'); g.fillStyle = edge; g.fillRect(0, 0, W, H);
+  }
+  /* cherry petals drifting across; stopped for anyone who asked for less motion */
+  function petals(cv) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = mulberry(3), list = Array.from({ length: 22 }, () => ({ x: r(), y: r(), s: 4 + r() * 5, v: 0.02 + r() * 0.035, a: r() * 6.3 }));
+    let last = 0;
+    const step = ts => {
+      if (!cv.isConnected) return;
+      requestAnimationFrame(step);
+      const dt = Math.min(0.05, (ts - last) / 1000), W = window.innerWidth, H = window.innerHeight; last = ts;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
+      for (const p of list) {
+        p.y += p.v * dt * 1.6; p.x += (p.v * 0.7 + Math.sin(ts / 900 + p.a) * 0.02) * dt; p.a += dt;
+        if (p.y > 1.03) { p.y = -0.03; p.x = r(); }
+        g.save(); g.translate((p.x % 1) * W, p.y * H); g.rotate(p.a); g.fillStyle = 'rgba(206,116,128,.8)'; g.beginPath(); g.ellipse(0, 0, p.s, p.s * 0.55 * (0.4 + Math.abs(Math.sin(p.a * 1.7))), 0, 0, 7); g.fill(); g.restore();
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  let repaint = null;
+  function close() { if (!E) return; window.removeEventListener('resize', repaint); const e = E; E = null; root.classList.remove('sm-titled'); e.classList.add('sm-gone'); e.inert = true; setTimeout(() => e.remove(), 500); }
 
   /* o: { town: null for a first visit, else { name, level }, play(), fresh(), backup(), settings(), help() } */
   function show(r, o) {
     root = r; if (E) E.remove();
     const main = el('div', 'sm-tmenu'), links = el('div', 'sm-tlinks');
     const go = () => { close(); o.play(); };
+    const slip = (k, fn, label) => { const b = button('sm-line sm-slip', fn, label); b.dataset.k = k; return b; };
     function menu() {
       const first = o.town
         ? button('sm-red sm-tbig', go, el('b', '', 'Continue'), el('span', '', (o.town.name ? o.town.name + ' · ' : '') + 'Level ' + o.town.level))
         : button('sm-red sm-tbig', go, el('b', '', 'Begin'), el('span', '', 'Paint a lost town back'));
-      main.replaceChildren(first, ...(o.town ? [button('sm-line', ask, 'New town')] : []), button('sm-line', o.backup, 'Load backup'));
+      first.dataset.k = o.town ? '続' : '始';
+      main.replaceChildren(first, ...(o.town ? [slip('新', ask, 'New town')] : []), slip('控', o.backup, 'Load backup'));
       return first;
     }
     function ask() {
@@ -73,8 +167,11 @@ function latin(text, s, col) { const adv = [...text].reduce((a, k) => a + LATIN[
     const support = el('a', 'sm-b sm-line', 'Support me'); support.href = 'https://buymeacoffee.com/lunaequinx'; support.target = '_blank'; support.rel = 'noopener noreferrer';
     links.append(button('sm-line', o.settings, 'Settings'), button('sm-line', o.help, 'How to play'), support);
     const h1 = el('h1', 'sm-tname', ...lettering()); h1.setAttribute('aria-label', 'Sumi no Machi');
-    E = el('div', 'sm-title', h1, el('div', 'sm-tfoot', main, links));
-    root.classList.add('sm-titled'); root.append(E); menu().focus({ preventScroll: true });
+    h1.append(el('span', 'sm-hanko', '灯'));
+    const scene = el('canvas', 'sm-tscene'), fall = el('canvas', 'sm-tfall'); scene.setAttribute('aria-hidden', 'true'); fall.setAttribute('aria-hidden', 'true');
+    window.removeEventListener('resize', repaint); repaint = () => paint(scene); window.addEventListener('resize', repaint); paint(scene);
+    E = el('div', 'sm-title', scene, fall, h1, el('div', 'sm-tfoot', main, links));
+    root.classList.add('sm-titled'); root.append(E); petals(fall); menu().focus({ preventScroll: true });
   }
   SUMI.Title = { show, close, get open() { return !!E; } };
 })();
