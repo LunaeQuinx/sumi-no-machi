@@ -6,7 +6,7 @@ Nothing here is started yet.
 
 1. **Visiting villagers.** A villager walks in along the road with a small "!" over their head. Tap them, they say what they need, and the quest starts. After the main quests run out, visitors keep coming with small requests (for example "bring me 20 rice"), so there is always something to do.
    - Fix at the same time: the empty quest list says "Raise your level and someone will come by", even when every quest is finished.
-2. **"Support me" button** in the menu that opens the owner's Buy Me a Coffee page. It gives nothing in the game. Needs the page link from the owner.
+2. **"Support me" button** in the menu that opens the owner's Buy Me a Coffee page. It gives nothing in the game. Link: https://buymeacoffee.com/lunaequinx
 3. **Link preview**: a picture, title and short description that show when the link is shared.
 4. **More complete, like the Little Big City genre.** Still original: own name, art, characters and quests.
 

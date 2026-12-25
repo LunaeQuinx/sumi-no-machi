@@ -1,0 +1,47 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;overflow:hidden;background:#59607a"><canvas id="c" style="display:block"></canvas><script>
+const wide = /wide/.test(location.hash), W = wide ? 1200 : 1260, H = wide ? 630 : 1000, cv = document.getElementById('c'), c = cv.getContext('2d'); cv.width = W; cv.height = H;
+const hs = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return (hs(i, j) * (1 - u) + hs(i + 1, j) * u) * (1 - v) + (hs(i, j + 1) * (1 - u) + hs(i + 1, j + 1) * u) * v; };
+const load = s => new Promise((r, x) => { const i = new Image(); i.onload = () => r(i); i.onerror = x; i.src = s; });
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/* brush lettering: [points, width, start weight, end weight] in a 100 x 100 square */
+const GLYPH = {
+  sumi: [[[[24, 6], [25, 22], [27, 41]], 8, .9, .7], [[[23, 9], [48, 7], [76, 6], [75, 22], [72, 41]], 8, .7, .8], [[[29, 24], [71, 22]], 6, .7, .7], [[[28, 39], [72, 37]], 6.5, .7, .8], [[[50, 8], [50, 34], [49, 57]], 8, .7, .8], [[[24, 48], [50, 47], [77, 45]], 6.5, .8, .7], [[[8, 59], [48, 57], [92, 55]], 8.5, .9, .75], [[[21, 64], [16, 69], [10, 74]], 8, .5, .9], [[[36, 64], [39, 72]], 7, .4, .95], [[[56, 64], [61, 71]], 7, .4, .95], [[[76, 62], [82, 67], [88, 73]], 8.5, .35, .95], [[[30, 82], [71, 80]], 7, .85, .7], [[[51, 73], [51, 95]], 8, .8, .8], [[[6, 96], [48, 95], [95, 93]], 10, .9, .85]],
+  no: [[[[55, 24], [49, 48], [35, 70], [22, 70], [17, 54], [29, 33], [53, 23], [76, 31], [84, 52], [75, 73], [53, 86]], 10, .75, .10]],
+  machi: [[[[9, 24], [11, 48], [13, 75]], 8, .9, .75], [[[9, 27], [30, 25], [50, 23], [50, 48], [47, 76]], 8, .7, .85], [[[30, 27], [30, 50], [30, 71]], 7, .7, .75], [[[14, 49], [46, 47]], 6.5, .75, .7], [[[13, 73], [47, 71]], 7, .75, .8], [[[55, 24], [76, 22], [98, 19]], 9, .9, .8], [[[78, 23], [79, 52], [79, 82], [73, 94], [59, 83]], 10.5, .8, .06]]
+};
+let n = 5;
+function stroke(g, pts, wd, a0, a1, col) {
+  const L = 90, P = []; for (let i = 0; i <= L; i++) { const t = i / L * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(t)), f = t - k, p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)]; const q = m => 0.5 * (2 * p1[m] + (p2[m] - p0[m]) * f * .8 + (2 * p0[m] - 5 * p1[m] + 4 * p2[m] - p3[m]) * f * f * .8 + (p2[m] - p1[m]) * f * f * 1.2 * (3 - 2 * f) * .333 + (3 * p1[m] - p0[m] - 3 * p2[m] + p3[m]) * f * f * f * .8 + 0); P.push([p1[0] * 0 + cr(p0, p1, p2, p3, f, 0), cr(p0, p1, p2, p3, f, 1)]); }
+  n += 7; const bristles = 34;
+  // many bristles side by side; some run dry before the stroke ends
+  for (let b = 0; b < bristles; b++) {
+    const o = (b / (bristles - 1) - .5) * 2, dry = .72 + .5 * hs(b, n) + (Math.abs(o) < .8 ? .12 : 0); g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+    let on = false; for (let i = 0; i <= L; i++) { const t = i / L, q = P[Math.min(L, i + 1)], r = P[Math.max(0, i - 1)], dx = q[0] - r[0], dy = q[1] - r[1], l = Math.hypot(dx, dy) || 1, w = wd * .5 * (t < .18 ? a0 + (1.08 - a0) * ss(0, .18, t) : a1 + (1.08 - a1) * (1 - ss(.55, 1, t)) - .12 * ss(.18, .5, t) * (1 - ss(.5, .85, t))) * (.94 + .16 * vn(i * .07, n)), x = P[i][0] - dy / l * w * o + (hs(b, i >> 3) - .5) * .12, y = P[i][1] + dx / l * w * o; const wet = t < dry || vn(i * .5, b * 3.1 + n) > .42; if (!wet) { on = false; continue; } if (!on) { g.beginPath(); g.moveTo(x, y); on = true; } else { g.lineWidth = Math.max(.35, wd / bristles * 1.75); g.lineTo(x, y); g.stroke(); g.beginPath(); g.moveTo(x, y); } }
+  }
+}
+function cr(p0, p1, p2, p3, f, m) { return .5 * (2 * p1[m] + (p2[m] - p0[m]) * f + (2 * p0[m] - 5 * p1[m] + 4 * p2[m] - p3[m]) * f * f + (3 * p1[m] - p0[m] - 3 * p2[m] + p3[m]) * f * f * f); }
+function word(size, gap, col) { const o = document.createElement('canvas'), p = size * .12; o.width = size * 3 + gap * 2 + p * 2; o.height = size + p * 2; const g = o.getContext('2d'); ['sumi', 'no', 'machi'].forEach((k, i) => { g.save(); g.translate(p + i * (size + gap), p); g.scale(size / 100, size / 100); for (const s of GLYPH[k]) stroke(g, s[0], s[1], s[2], s[3], col); g.restore(); }); o.pad = p; return o; }
+(async () => {
+  const [town, man] = await Promise.all([load('card-night.png'), load('../genbei/d6-figure.png')]);
+  const q = wide ? { tw: 1060, tx: 288, ty: 118, gh: 850, gx: -78, gy: 22, kx: 692, ky: 24, ks: 106, ls: 46 } : { tw: 1360, tx: 62, ty: 282, gh: 1130, gx: -110, gy: 190, kx: 646, ky: 48, ks: 174, ls: 72 };
+  c.imageSmoothingQuality = 'high';
+  const th = q.tw * town.height / town.width; c.fillStyle = '#9299ae'; c.fillRect(0, 0, W, H); c.drawImage(town, q.tx, q.ty, q.tw, th);
+  // more sky and mist round the shot, stretched from its own empty edges (nothing with buildings in it)
+  { const a = 360, b = 110, w2 = q.tx + 1, h2 = q.ty + 1, put = (sx, sy, sw, sh, x, y, w, h, fx, fy) => { c.save(); c.translate(fx ? x + w : x, fy ? y + h : y); c.scale(fx ? -1 : 1, fy ? -1 : 1); c.drawImage(town, sx, sy, sw, sh, 0, 0, w, h); c.restore(); };
+    put(0, 0, a, town.height, 0, q.ty, w2, th, 1, 0); put(0, 0, town.width, b, q.tx, 0, q.tw, h2, 0, 1); put(0, 0, a, b, 0, 0, w2, h2, 1, 1); }
+  // deeper night away from the lights, darkest behind the title and in the corners
+  c.globalCompositeOperation = 'multiply'; let g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3f4a74'); g.addColorStop(.26, '#66709a'); g.addColorStop(.48, '#e2e5f0'); g.addColorStop(.72, '#ffffff'); g.addColorStop(1, '#8d95b6'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  g = c.createRadialGradient(W * .64, H * .60, H * .30, W * .60, H * .58, W * .72); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#5c6690'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
+  { const mx = q.tx + q.tw * .7596, my = q.ty + th * .130, r = q.tw * .0335; let m = c.createRadialGradient(mx, my, r * .6, mx, my, r * 4.2); m.addColorStop(0, 'rgba(240,232,208,.34)'); m.addColorStop(1, 'rgba(240,232,208,0)'); c.fillStyle = m; c.fillRect(mx - r * 5, my - r * 5, r * 10, r * 10); m = c.createRadialGradient(mx - r * .25, my - r * .25, r * .1, mx, my, r); m.addColorStop(0, 'rgba(250,243,222,.96)'); m.addColorStop(.85, 'rgba(234,226,204,.94)'); m.addColorStop(1, 'rgba(226,217,196,.86)'); c.fillStyle = m; c.beginPath(); c.arc(mx, my, r, 0, 7); c.fill(); }
+  // Genbei: cooler on the far side, warm near the lamp
+  const gw = q.gh * man.width / man.height, f = document.createElement('canvas'); f.width = gw; f.height = q.gh; const m = f.getContext('2d'); m.imageSmoothingQuality = 'high'; m.drawImage(man, 0, 0, gw, q.gh); const lx = gw * .818, ly = q.gh * .291;
+  m.globalCompositeOperation = 'source-atop'; g = m.createRadialGradient(lx, ly, gw * .14, lx, ly, gw * .95); g.addColorStop(0, 'rgba(48,56,92,0)'); g.addColorStop(.45, 'rgba(48,56,92,.10)'); g.addColorStop(1, 'rgba(40,48,84,.46)'); m.fillStyle = g; m.fillRect(0, 0, gw, q.gh);
+  const X = q.gx + lx, Y = q.gy + ly; c.globalCompositeOperation = 'screen'; g = c.createRadialGradient(X, Y, 10, X, Y, gw * .80); g.addColorStop(0, 'rgba(255,190,92,.70)'); g.addColorStop(.26, 'rgba(255,168,74,.26)'); g.addColorStop(.6, 'rgba(255,150,60,.06)'); g.addColorStop(1, 'rgba(255,150,60,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
+  c.drawImage(f, q.gx, q.gy);
+  c.globalCompositeOperation = 'screen'; g = c.createRadialGradient(X, Y, 4, X, Y, gw * .26); g.addColorStop(0, 'rgba(255,205,120,.42)'); g.addColorStop(1, 'rgba(255,180,90,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
+  // title
+  const k = word(q.ks * 2, q.ks * .16, '#fbf4e2'), kw = k.width / 2, kh = k.height / 2; c.shadowColor = 'rgba(18,22,44,.75)'; c.shadowBlur = q.ks * .16; c.drawImage(k, q.kx - k.pad / 2, q.ky - k.pad / 2, kw, kh);
+  c.fillStyle = '#fbf4e2'; c.font = `600 ${q.ls}px Cambria,Georgia,serif`; c.textBaseline = 'alphabetic'; const inner = kw - k.pad; const tx = 'Sumi no Machi', nat = c.measureText(tx).width; c.letterSpacing = Math.max(0, (inner - nat) / (tx.length - 1)) + 'px'; c.fillText(tx, q.kx, q.ky + q.ks * 1.10 + q.ls * .92); c.shadowColor = 'transparent'; document.title = 'done';
+})();
+</script></body>
