@@ -18,5 +18,5 @@
 ## Later: publishing
 
 - itch.io, free, played in the browser, "Click to launch in fullscreen", "Mobile Friendly" on. Keep it as a draft first and try it on a real phone.
-- ZIP (`index.html`, `css/`, `js/`, `link-picture.jpg`), cover picture 630 x 500, screenshots, description.
+- Ready in `../sumi-no-machi-itch`: ZIP, cover, screenshots, page text. After changing the game, make the ZIP again: `python tools/pack.py ../sumi-no-machi-itch`. itch.io shows the cover when the link is shared, so `link-picture.jpg` is only needed on another host.
 - Not tried yet: a real phone, and listening to the sound.
