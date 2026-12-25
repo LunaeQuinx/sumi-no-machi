@@ -647,6 +647,11 @@ window.SUMI = window.SUMI || {};
     openDlg({ kind: 'helpers', label: 'Helpers', nodes: [dlgHead('Helpers', '手伝い'), free, ...rows.map(r => r.el), okBtn('Done')], update });
     update();
   }
+  /* the village's name hangs under the top bar; tap it to change it */
+  function updateTown() {
+    const n = api.townName ? api.townName() : ''; show(E.town, !!n);
+    if (n && E.townT.textContent !== n) { E.townT.textContent = n; attr(E.town, 'aria-label', 'Village of ' + n + '. Rename'); }
+  }
   function rename() {
     const f = h('input', 'sm-name'); f.type = 'text'; f.maxLength = 20; f.value = api.townName(); f.placeholder = 'Name your village'; f.setAttribute('aria-label', 'Village name');
     const ok = () => { const n = api.setTownName(f.value); closeDlg(); if (n) toast('Your village is now ' + n + '.'); };
@@ -766,7 +771,8 @@ window.SUMI = window.SUMI || {};
 
     E.festT = h('span'); E.fest = h('div', 'sm-fest', kanji('祭'), E.festT); E.fest.hidden = true;
     E.toast = h('div', 'sm-toast'); E.toast.setAttribute('role', 'status');
-    root.append(E.top, E.side, E.fest, E.bottom, E.panels, E.dlg, E.toast);
+    E.townT = h('b'); E.town = h('button', 'sm-town', kanji('町'), E.townT); E.town.type = 'button'; E.town.hidden = true; E.town.addEventListener('click', () => rename());
+    root.append(E.top, E.side, E.town, E.fest, E.bottom, E.panels, E.dlg, E.toast);
   }
 
   // Capture phase, so one Escape closes one thing and the game never sees it.
@@ -780,7 +786,7 @@ window.SUMI = window.SUMI || {};
   }, true);
 
   function refresh() {
-    updateTop(); updateQuests(); updateFest();
+    updateTop(); updateQuests(); updateFest(); updateTown();
     if (panel === 'build') for (const c of cards) c.update();
     else if (panel === 'card') updateCard();
     if (dlg && dlg.update) dlg.update();

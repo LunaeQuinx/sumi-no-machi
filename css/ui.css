@@ -265,6 +265,13 @@
   .sumi-ui .sm-title .sm-tbig{min-height:54px}
 }
 
+/* the village name plate */
+.sumi-ui .sm-town{position:absolute;top:calc(var(--t) + var(--toph) + 6px);right:var(--r);display:flex;align-items:center;gap:8px;min-height:44px;max-width:60%;padding:0 14px 0 5px;pointer-events:auto;cursor:pointer;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:4px;box-shadow:3px 3px 0 rgba(42,34,27,.25);animation:sm-in .5s both}
+.sumi-ui .sm-town[hidden]{display:none}
+.sumi-ui .sm-town .sm-kanji{width:30px;height:30px;display:grid;place-items:center;background:var(--red);color:#fbf3df;border-radius:3px;font-size:18px;flex:none}
+.sumi-ui .sm-town b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sumi-ui.sm-titled .sm-town,.sumi-ui.sm-telling .sm-town,.sumi-ui.sm-moding .sm-town,.sumi-ui.sm-has-panel .sm-town{display:none}
+
 /* helpers */
 .sumi-ui .sm-helper{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .sumi-ui .sm-helper>div{flex:1;display:flex;flex-direction:column;min-width:0}
