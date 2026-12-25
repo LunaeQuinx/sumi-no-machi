@@ -486,6 +486,12 @@
     GRID: 24,
     PLOT: 6,
     ROAD_COST: ROAD_COST,
+    // villagers sent to do the tapping. Each needs one free resident, and only works while the game is open.
+    HELPERS: [
+      { id: 'home', name: 'Coin runner', unlock: 3, kind: 0, desc: 'Collects coins from homes.' },
+      { id: 'work', name: 'Field hand', unlock: 4, kind: 2, desc: 'Collects from farms and workshops, then starts them again.' },
+      { id: 'shop', name: 'Shop hand', unlock: 6, kind: 1, desc: 'Collects from shops and restocks them, using your goods.' }
+    ],
     // road kinds, stored per tile as 1, 2, 3. Painting another kind over a road swaps it and charges again.
     ROADS: [
       { id: 1, name: 'Dirt road', cost: ROAD_COST, unlock: 1, desc: 'Packed earth. Cheap and honest.' },

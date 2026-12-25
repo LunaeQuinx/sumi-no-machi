@@ -348,7 +348,7 @@ window.SUMI = window.SUMI || {};
     g = {
       coins: count(s.coins, count(S.coins, 0)), ink: count(s.ink, count(S.ink, 0)), goods: {},
       xp: count(s.xp, 0), level: 1, plots: [], roads: {}, buildings: [],
-      quests: { active: [], done: [] }, stats: { collected: {}, upgrades: {}, built: 0 },
+      quests: { active: [], done: [] }, stats: { collected: {}, upgrades: {}, built: 0 }, helpers: {},
       now: isNum(s.now) && s.now >= 0 && s.now <= MAX_TIME ? Math.round(s.now) : now, nextId: 1, events: []
     };
     var goods = isObj(s.goods) ? s.goods : {}, sg = S.goods || {};
@@ -385,6 +385,7 @@ window.SUMI = window.SUMI || {};
     for (k in sc) if (own(sc, k) && (k === 'coins' || k === 'ink' || own(g.goods, k))) g.stats.collected[k] = count(sc[k], 0);
     for (k in su) if (own(su, k) && defOf(k)) g.stats.upgrades[k] = count(su[k], 0);
     g.stats.built = count(st.built, 0);
+    (data.HELPERS || []).forEach(function (h) { if (isObj(s.helpers) && s.helpers[h.id] === true) g.helpers[h.id] = true; });
 
     var q = isObj(s.quests) ? s.quests : {}, done = Array.isArray(q.done) ? q.done : [], act = Array.isArray(q.active) ? q.active : [];
     done.forEach(function (id) { if (typeof id === 'string' && questDef(id) && g.quests.done.indexOf(id) < 0) g.quests.done.push(id); });
@@ -449,7 +450,7 @@ window.SUMI = window.SUMI || {};
   function serialize(g) {
     return JSON.parse(JSON.stringify({
       v: 2, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
-      plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats,
+      plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats, helpers: g.helpers,
       seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt
     }));
   }
@@ -659,7 +660,7 @@ window.SUMI = window.SUMI || {};
   function info(g) {
     var T = D().LEVEL_XP, top = g.level >= T.length, lo = T[g.level - 1], need = top ? 0 : T[g.level] - lo;
     return {
-      pop: sumOf(g, 'pop'), jobs: totalJobs(g), charm: sumOf(g, 'charm'),
+      pop: sumOf(g, 'pop'), jobs: totalJobs(g) + hired(g).length, charm: sumOf(g, 'charm'),
       xpInto: g.xp - lo, xpNeed: need   // xpNeed is 0 at the top level
     };
   }
@@ -673,11 +674,40 @@ window.SUMI = window.SUMI || {};
       canUpgrade: up.ok, why: up.why, start: startCheck(g, b)
     };
   }
+  // ---------- helpers: a free resident who does the tapping ----------
+  function helperDef(id) { return (D().HELPERS || []).filter(function (h) { return h.id === id; })[0] || null; }
+  function hired(g) { return (D().HELPERS || []).filter(function (h) { return g.helpers[h.id]; }); }
+  function working(g, id) {             // workshops keep their people first; helpers come from whoever is left
+    var list = hired(g).map(function (h) { return h.id; }), i = list.indexOf(id);
+    return i >= 0 && totalJobs(g) + i + 1 <= sumOf(g, 'pop');
+  }
+  function hire(g, id) {
+    var h = helperDef(id);
+    if (!h) return fail('There is no such helper.');
+    if (g.helpers[id]) return fail('Already at work.');
+    if (g.level < h.unlock) return fail('Unlocks at level ' + h.unlock + '.');
+    if (sumOf(g, 'pop') - totalJobs(g) - hired(g).length < 1) return fail('Nobody is free. Build or upgrade a home.');
+    g.helpers[id] = true;
+    return { ok: true, why: '' };
+  }
+  function dismiss(g, id) {
+    if (!g.helpers[id]) return fail('Nobody is doing that.');
+    delete g.helpers[id];
+    return { ok: true, why: '' };
+  }
+  // the next building this helper should walk to: something to collect first, then something to start
+  function helperJob(g, id) {
+    if (!working(g, id)) return null;
+    var mine = g.buildings.filter(function (b) { return defOf(b.type).cat === id; }), i;
+    for (i = 0; i < mine.length; i++) if (mine[i].state === 'ready') return mine[i];
+    if (id !== 'home') for (i = 0; i < mine.length; i++) if (mine[i].state === 'idle' && startCheck(g, mine[i]).ok) return mine[i];
+    return null;
+  }
   function drain(g) { var e = g.events; g.events = []; return e; }
 
   window.SUMI.Sim = {
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
-    claimQuest: claimQuest, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
+    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
   };
 })();

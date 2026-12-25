@@ -135,6 +135,23 @@ window.SUMI = window.SUMI || {};
     const path = []; for (let k = last; k; k = from[k]) path.push(k.split(',').map(Number)); return path;   // first tile = the edge of town, last = the waiting place
   }
   let firstLook = true;                  // someone already waiting when the game opens is not made to walk in again
+  /* helpers walk straight to the next roof that needs them, do one job, rest a moment, and go again */
+  const hands = {};
+  function stepHelpers(dt) {
+    for (const h of DATA.HELPERS || []) {
+      if (!g.helpers[h.id] || !Sim.working(g, h.id)) { delete hands[h.id]; continue; }
+      const p = hands[h.id] || (hands[h.id] = { x: 8, y: 12, tx: 8, ty: 12, t: 0, ph: 0, side: 0, kind: h.kind, wait: 0.5, job: null });
+      if (p.wait > 0) { p.wait -= dt; continue; }
+      const b = Sim.helperJob(g, h.id);
+      if (!b) { p.tx = p.x; p.ty = p.y; continue; }
+      const d = DATA.BUILDINGS[b.type]; p.tx = b.x + d.w - 0.4; p.ty = b.y + d.h - 0.4;
+      const dx = p.tx - p.x, dy = p.ty - p.y, far = Math.hypot(dx, dy), go = dt * 2.6;
+      if (far > go) { p.x += dx / far * go; p.y += dy / far * go; p.ph += dt * 0.9; continue; }
+      p.x = p.tx; p.y = p.ty; p.wait = 1.2;
+      const r = Sim.act(g, b.id, now());
+      if (r.ok) { if (r.kind === 'collect') addFloat(b, words(r.gain)); refresh(); }
+    }
+  }
   function stepGuest(dt) {
     const v = g.visit, key = Object.keys(g.roads).length, settled = firstLook; firstLook = false;
     if (v && (!guest || guest.id !== v.id)) guest = { id: v.id, kind: (Sim.visitor(g).person.kind) || 0, at: 0, way: 1, key: -1, settled, ph: 0, side: 0, fade: reduced ? 1 : 0 };
@@ -234,7 +251,7 @@ window.SUMI = window.SUMI || {};
     // buildings with walkers threaded between them
     const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(W, H);
     const slots = order.map(() => []), first = [];
-    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], strings);
+    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], Object.values(hands), strings);
     for (const p of crowd) {
       let at = -1;
       const px = p.b !== undefined ? p.x : p.t < 0.5 ? p.x : p.tx, py = p.b !== undefined ? p.y : p.t < 0.5 ? p.y : p.ty;
@@ -461,6 +478,8 @@ window.SUMI = window.SUMI || {};
     findVisitor() { if (guest && guest.path) lookAt(...guestSpot()); },
     replayIntro() { opening(9); },
     toggleMute: () => Snd.toggleMute(),
+    hire(id) { const r = Sim.hire(g, id); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
+    dismiss(id) { const r = Sim.dismiss(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     townName: () => town, setTownName(n) { town = tidy(n); save(); return town; },
     volume: k => Snd.volume(k), setVolume: (k, v) => Snd.setVolume(k, v),
     /* the town as a text code, to keep somewhere safe or carry to another browser */
@@ -534,7 +553,13 @@ window.SUMI = window.SUMI || {};
       return;
     }
     if (hit) {
-      if (hit.b.state === 'ready' || hit.bubble === 'idle') return api.act(hit.b.id);
+      if (hit.b.state === 'ready') {                       // one tap also gathers the same kind standing close by
+        const near = g.buildings.filter(o => o !== hit.b && o.type === hit.b.type && o.state === 'ready' && Math.abs(o.x - hit.b.x) + Math.abs(o.y - hit.b.y) <= 4).map(o => o.id);
+        api.act(hit.b.id);
+        for (const id of near) api.act(id);
+        return;
+      }
+      if (hit.bubble === 'idle') return api.act(hit.b.id);
       return select(hit.b);
     }
     select(null);
@@ -633,6 +658,7 @@ window.SUMI = window.SUMI || {};
     if (ts - saveAt > 8000) { saveAt = ts; save(); }
     if (!reduced) stepPeople(dt);
     stepGuest(dt);
+    if (!wash) stepHelpers(dt);
     if (glide) { const k = smooth(glide.t0, glide.t0 + WASH_MS * 0.8, t); cam.x = glide.x + (glide.to[0] - glide.x) * k; cam.y = glide.y + (glide.to[1] - glide.y) * k; }
     draw(t);
   }
@@ -656,7 +682,7 @@ window.SUMI = window.SUMI || {};
   if (!tour) opening(1); else if (tour < 9) SUMI.Intro.guide(tour, api);
   requestAnimationFrame(frame);
 
-  SUMI.Main = { stepGuest, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
+  SUMI.Main = { stepGuest, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
   }
   Art.ready.then(start).catch(e => { console.error(e); document.getElementById('fail').style.display = 'grid'; });
 })();

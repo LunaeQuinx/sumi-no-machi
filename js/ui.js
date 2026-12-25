@@ -631,6 +631,20 @@ window.SUMI = window.SUMI || {};
         btn('sm-line', backup, 'Save backup'),
         support(), again, sure)] });
   }
+  function helpers() {
+    const rows = (D().HELPERS || []).map(d => {
+      const state = h('span', 'sm-dim'), b = btn('sm-line', () => { if (early()) return; (G.helpers[d.id] ? api.dismiss : api.hire)(d.id); paint(); }, '');
+      const paint = () => {
+        const on = !!G.helpers[d.id], locked = G.level < d.unlock;
+        txt(state, locked ? 'Unlocks at level ' + d.unlock : !on ? d.desc : SUMI.Sim.working(G, d.id) ? 'At work. ' + d.desc : 'Waiting: no free resident.');
+        txt(b, on ? 'Send home' : 'Assign'); cls(b, 'sm-red', !on && !locked); off(b, locked);
+      };
+      return { paint, el: h('div', 'sm-helper', h('div', '', h('b', '', d.name), state), b) };
+    });
+    const free = h('p', 'sm-dim'), update = () => { const i = SUMI.Sim.info(G); txt(free, 'Free residents: ' + Math.max(0, i.pop - i.jobs) + '. Each helper needs one, and works while the game is open.'); rows.forEach(r => r.paint()); };
+    openDlg({ kind: 'helpers', label: 'Helpers', nodes: [dlgHead('Helpers', '手伝い'), free, ...rows.map(r => r.el), okBtn('Done')], update });
+    update();
+  }
   function rename() {
     const f = h('input', 'sm-name'); f.type = 'text'; f.maxLength = 20; f.value = api.townName(); f.placeholder = 'Name your village'; f.setAttribute('aria-label', 'Village name');
     const ok = () => { const n = api.setTownName(f.value); closeDlg(); if (n) toast('Your village is now ' + n + '.'); };
@@ -666,7 +680,8 @@ window.SUMI = window.SUMI || {};
       dlgHead('How to play', '遊び方'),
       h('ul', 'sm-help',
         li('build', 'Build homes', 'Tap Build and pick a home. Homes bring residents. Most other buildings need a road beside them.'),
-        li('coins', 'Collect coins', 'When a bubble floats above a roof, tap it.'),
+        li('coins', 'Collect coins', 'When a bubble floats above a roof, tap it. Neighbours of the same kind are gathered too.'),
+        li('pop', 'Send helpers', 'Tap Helpers to give a free resident the collecting.'),
         li('rice', 'Make goods', 'Residents staff workshops. Tap one to start, wait, then tap to collect.'),
         li('cloth', 'Run shops', 'Shops turn goods into larger sums of coins.'),
         li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
@@ -715,7 +730,7 @@ window.SUMI = window.SUMI || {};
     E.bBuild = nb('build', 'Build', e => { if (panel === 'build') setPanel(null); else { openBuild(); if (e.detail === 0) E.tabs[tab].focus(); } });
     E.bQuests = nb('quests', 'Quests', e => { if (panel === 'quests') setPanel(null); else { openQuests(); if (e.detail === 0) E.qpanel.focus(); } });
     E.badge = h('span', 'sm-badge'); E.badge.hidden = true; E.bQuests.append(E.badge);
-    E.nav = h('div', 'sm-navs', E.bBuild, nb('erase', 'Erase', () => tell(api.startErase())), E.bQuests, nb('menu', 'Menu', menu));
+    E.nav = h('div', 'sm-navs', E.bBuild, nb('erase', 'Erase', () => tell(api.startErase())), nb('pop', 'Helpers', helpers), E.bQuests, nb('menu', 'Menu', menu));
 
     E.mT = h('b'); E.mS = h('span'); E.mS.setAttribute('aria-live', 'polite');
     E.mYes = btn('sm-red', () => { if (isOff(E.mYes)) toast(mode.why || 'It does not fit here.'); else tell(api.confirmPlace()); });
