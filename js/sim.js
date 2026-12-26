@@ -77,9 +77,14 @@ window.SUMI = window.SUMI || {};
   function plotAt(x, y) { return Math.floor(x / D().PLOT) + perSide() * Math.floor(y / D().PLOT); }
   function owned(g, p) { return g.plots.indexOf(p) >= 0; }
 
+  // a gate turns its footprint with it; everything else is square
+  function dim(type, flip) { var d = defOf(type); return d.gate && flip ? { w: d.h, h: d.w } : d; }
+  // the one tile of a gate a road may run under
+  function passOf(type, x, y, flip) { return defOf(type).gate ? (flip ? [x, y + 1] : [x + 1, y]) : null; }
+  function isPass(b, x, y) { var p = passOf(b.type, b.x, b.y, b.flip); return !!p && p[0] === x && p[1] === y; }
   function at(g, x, y) {
     for (var i = 0; i < g.buildings.length; i++) {
-      var b = g.buildings[i], d = defOf(b.type);
+      var b = g.buildings[i], d = dim(b.type, b.flip);
       if (x >= b.x && y >= b.y && x < b.x + d.w && y < b.y + d.h) return b;
     }
     return null;
@@ -89,19 +94,19 @@ window.SUMI = window.SUMI || {};
     return null;
   }
   // '' when the footprint is free, otherwise why not.
-  function blocked(g, w, h, x, y, ignoreId, roadsOk) {
+  function blocked(g, w, h, x, y, ignoreId, roadsOk, pass) {
     var i, j, b;
     if (!inGrid(x, y) || !inGrid(x + w - 1, y + h - 1)) return 'That is beyond the edge of the paper.';
     for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) if (!owned(g, plotAt(i, j))) return 'That land is not yours yet.';
     for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) {
       b = at(g, i, j);
-      if (b && b.id !== ignoreId) return 'Something already stands there.';
-      if (!roadsOk && own(g.roads, key(i, j))) return 'A road runs through there.';
+      if (b && b.id !== ignoreId && !(roadsOk && isPass(b, i, j))) return 'Something already stands there.';
+      if (!roadsOk && own(g.roads, key(i, j)) && !(pass && pass[0] === i && pass[1] === j)) return 'A road runs through there.';
     }
     return '';
   }
   function touchesRoad(g, b) {
-    var d = defOf(b.type), i;
+    var d = dim(b.type, b.flip), i;
     for (i = 0; i < d.w; i++) if (own(g.roads, key(b.x + i, b.y - 1)) || own(g.roads, key(b.x + i, b.y + d.h))) return true;
     for (i = 0; i < d.h; i++) if (own(g.roads, key(b.x - 1, b.y + i)) || own(g.roads, key(b.x + d.w, b.y + i))) return true;
     return false;
@@ -110,7 +115,7 @@ window.SUMI = window.SUMI || {};
   function paused(g, b) { return b.state === 'busy' && !isManual(defOf(b.type)) && !onRoad(g, b); }
   // Tiles between two footprints, diagonals counting as one step. Touching = 1.
   function distance(a, b) {
-    var p = defOf(a.type), q = defOf(b.type);
+    var p = dim(a.type, a.flip), q = dim(b.type, b.flip);
     var dx = Math.max(0, a.x - (b.x + q.w - 1), b.x - (a.x + p.w - 1));
     var dy = Math.max(0, a.y - (b.y + q.h - 1), b.y - (a.y + p.h - 1));
     return Math.max(dx, dy);
@@ -364,8 +369,10 @@ window.SUMI = window.SUMI || {};
     });
 
     var list = Array.isArray(s.buildings) ? s.buildings : S.buildings, ids = {}, late = [], top = 0;
-    list.forEach(function (r) {
-      var b = isObj(r) ? loadBuilding(g, r) : null;
+    var gates = function (r) { return isObj(r) && typeof r.type === 'string' && !!(defOf(r.type) || {}).gate; };
+    // gates go last: one saved when it was two tiles wide has to find room for a third
+    list.filter(function (r) { return !gates(r); }).concat(list.filter(gates)).forEach(function (r) {
+      var b = isObj(r) ? (gates(r) && !r.span ? loadOldGate(g, r, s) : loadBuilding(g, r)) : null;
       if (!b) return;
       if (isInt(r.id) && r.id > 0 && r.id < 1e9 && !ids[r.id]) { b.id = r.id; ids[b.id] = 1; top = Math.max(top, b.id); }
       else late.push(b);
@@ -376,7 +383,7 @@ window.SUMI = window.SUMI || {};
 
     if (isObj(s.roads)) for (k in s.roads) {
       var m = own(s.roads, k) && s.roads[k] && /^(\d{1,3}),(\d{1,3})$/.exec(k);
-      if (m && !blocked(g, 1, 1, +m[1], +m[2])) g.roads[key(+m[1], +m[2])] = roadKind(s.roads[k]).id;
+      if (m && !blocked(g, 1, 1, +m[1], +m[2], null, true)) g.roads[key(+m[1], +m[2])] = roadKind(s.roads[k]).id;
     }
     else (S.roads || []).forEach(function (r) { if (!blocked(g, 1, 1, r[0], r[1])) g.roads[key(r[0], r[1])] = 1; });
     if (!homes(g)) rescueHome(g);
@@ -403,9 +410,12 @@ window.SUMI = window.SUMI || {};
 
   function loadBuilding(g, r) {
     var def = typeof r.type === 'string' ? defOf(r.type) : null;
-    if (!def || blocked(g, def.w, def.h, r.x, r.y)) return null;
+    if (!def) return null;
+    var size = dim(r.type, r.flip);
+    if (blocked(g, size.w, size.h, r.x, r.y)) return null;
     var b = { id: 0, type: r.type, x: r.x, y: r.y, lvl: clamp(count(r.lvl, 1), 1, def.levels.length), state: 'idle', t0: g.now, t1: g.now };
     if (r.flip) b.flip = r.flip === true ? true : 1;
+    if (def.gate) b.span = 1;
     var lv = lvOf(b), auto = isAuto(def, lv), works = auto || (isManual(def) && hasKeys(lv.out));
     if (works && isInt(r.held) && r.held >= 1) b.held = Math.min(r.held, b.lvl);
     if (auto && isNum(r.prog) && r.prog > 0) b.prog = Math.min(r.prog, 1);
@@ -423,6 +433,25 @@ window.SUMI = window.SUMI || {};
       b.t0 = Math.round(clamp(r.t0, -MAX_TIME, b.t1));
     }
     return b;
+  }
+  // Widen an old gate where it stands, preferring the side that puts a road under its middle.
+  function loadOldGate(g, r, s) {
+    var roads = isObj(s.roads) ? s.roads : {}, has = function (x, y) { return !!roads[key(x, y)]; }, n = D().GRID, spots = [], all = [], i, f;
+    if (!isInt(r.x) || !isInt(r.y)) return null;
+    [r.x - 1, r.x].forEach(function (x) { spots.push([x, r.y, 0]); });
+    spots.sort(function (a, b) { var score = function (p) { return has(p[0] + 1, p[1] - 1) + has(p[0] + 1, p[1] + 1); }; return score(b) - score(a); });
+    for (i = 0; i < n * n; i++) for (f = 0; f < 2; f++) all.push([i % n, Math.floor(i / n), f]);
+    all.sort(function (a, b) { return Math.abs(a[0] - r.x) + Math.abs(a[1] - r.y) - Math.abs(b[0] - r.x) - Math.abs(b[1] - r.y); });
+    spots = spots.concat(all);
+    for (i = 0; i < spots.length; i++) {
+      var x = spots[i][0], y = spots[i][1], flip = spots[i][2], size = dim(r.type, flip), pass = passOf(r.type, x, y, flip), clear = true, a, b;
+      if (blocked(g, size.w, size.h, x, y)) continue;
+      for (a = x; a < x + size.w; a++) for (b = y; b < y + size.h; b++) if (has(a, b) && !(pass[0] === a && pass[1] === b)) clear = false;
+      if (clear) return loadBuilding(g, Object.assign({}, r, { x: x, y: y, flip: flip }));
+    }
+    var cost = defOf(r.type).cost || {};              // no room anywhere: give the price back
+    add(g, 'coins', cost.coins || 0); if (cost.wood) g.goods.wood = (g.goods.wood || 0) + cost.wood;
+    return null;
   }
   function homes(g) { return g.buildings.filter(function (b) { return defOf(b.type).cat === 'home'; }).length; }
   // A town with no home can never earn again, so a damaged save gets its first one back.
@@ -457,7 +486,7 @@ window.SUMI = window.SUMI || {};
   function tick(g, now) { advance(g, now); refreshQuests(g); wander(g); }
 
   // ---------- building ----------
-  function canPlace(g, type, x, y, ignoreId) {
+  function canPlace(g, type, x, y, ignoreId, flip) {
     if (type === 'road') return canRoad(g, x, y);
     var def = defOf(type), why;
     if (!def) return fail('Nobody knows how to paint that.');
@@ -466,15 +495,18 @@ window.SUMI = window.SUMI || {};
       if (def.max != null && g.buildings.filter(function (b) { return b.type === type; }).length >= def.max)
         return fail('The town has room for only ' + def.max + ' of these.');
     }
-    why = blocked(g, def.w, def.h, x, y, ignoreId) || (ignoreId == null ? shortOf(g, def.cost) : '');
+    var size = dim(type, flip);
+    why = blocked(g, size.w, size.h, x, y, ignoreId, false, passOf(type, x, y, flip)) || (ignoreId == null ? shortOf(g, def.cost) : '');
     return why ? fail(why) : { ok: true, why: '' };
   }
-  function place(g, type, x, y, now) {
+  function place(g, type, x, y, now, flip) {
     if (type === 'road') return setRoad(g, x, y);
-    var c = canPlace(g, type, x, y);
+    var c = canPlace(g, type, x, y, null, flip);
     // Something finishing right now may pay for it or unlock it.
-    if (!c.ok) { tick(g, now); c = canPlace(g, type, x, y); if (!c.ok) return c; } else advance(g, now);
+    if (!c.ok) { tick(g, now); c = canPlace(g, type, x, y, null, flip); if (!c.ok) return c; } else advance(g, now);
     var b = { id: g.nextId++, type: type, x: x, y: y, lvl: 1, state: 'building', t0: 0, t1: 0 };
+    if (flip) b.flip = 1;
+    if (defOf(type).gate) b.span = 1;
     pay(g, defOf(type).cost);
     begin(b, 'building', g.now);
     g.buildings.push(b);
@@ -510,14 +542,21 @@ window.SUMI = window.SUMI || {};
   function turn(g, id) {
     var b = byId(g, id);
     if (!b) return fail('That building is gone.');
-    if (b.flip) delete b.flip; else b.flip = 1;
+    var flip = b.flip ? 0 : 1;
+    if (defOf(b.type).gate) {                       // a gate swings round the tile the road runs under
+      var x = b.x + (flip ? 1 : -1), y = b.y + (flip ? -1 : 1), c = canPlace(g, b.type, x, y, id, flip);
+      if (!c.ok) return c;
+      b.x = x; b.y = y;
+    }
+    if (flip) b.flip = 1; else delete b.flip;
     return { ok: true, why: '' };
   }
-  function move(g, id, x, y) {
+  function move(g, id, x, y, flip) {
     var b = byId(g, id);
     if (!b) return fail('That building is gone.');
-    var c = canPlace(g, b.type, x, y, id);
-    if (c.ok) { b.x = x; b.y = y; }
+    if (flip === undefined) flip = b.flip;
+    var c = canPlace(g, b.type, x, y, id, flip);
+    if (c.ok) { b.x = x; b.y = y; if (flip) b.flip = 1; else delete b.flip; }
     return c;
   }
   function remove(g, id) {
@@ -702,19 +741,32 @@ window.SUMI = window.SUMI || {};
     delete g.helpers[id];
     return { ok: true, why: '' };
   }
-  // the next building this helper should walk to: something to collect first, then something to start
-  function helperJob(g, id) {
-    if (!working(g, id)) return null;
-    var mine = g.buildings.filter(function (b) { return defOf(b.type).cat === id; }), i;
-    for (i = 0; i < mine.length; i++) if (mine[i].state === 'ready') return mine[i];
-    if (id !== 'home') for (i = 0; i < mine.length; i++) if (mine[i].state === 'idle' && startCheck(g, mine[i]).ok) return mine[i];
-    return null;
+  // helpers get better as the town grows: faster feet, shorter rests, a longer reach
+  function helperSkill(g) {
+    return { speed: Math.min(6.5, 2.6 + 0.2 * g.level), rest: Math.max(0.3, 1.1 - 0.06 * g.level), reach: 1 + Math.floor(g.level / 5) };
+  }
+  // everything this helper could do now: collecting comes before starting
+  function helperJobs(g, id) {
+    if (!working(g, id)) return [];
+    var mine = g.buildings.filter(function (b) { return defOf(b.type).cat === id; });
+    var ready = mine.filter(function (b) { return b.state === 'ready'; });
+    if (ready.length || id === 'home') return ready;
+    return mine.filter(function (b) { return b.state === 'idle' && startCheck(g, b).ok; });
+  }
+  // the nearest of them to where the helper stands
+  function helperJob(g, id, from) {
+    var best = null, score = 1e9;
+    helperJobs(g, id).forEach(function (b) {
+      var d = from ? Math.abs(b.x - from[0]) + Math.abs(b.y - from[1]) : 0;
+      if (d < score) { score = d; best = b; }
+    });
+    return best;
   }
   function drain(g) { var e = g.events; g.events = []; return e; }
 
   window.SUMI.Sim = {
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
-    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
+    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, passOf: passOf, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
   };
 })();

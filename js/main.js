@@ -35,7 +35,8 @@ window.SUMI = window.SUMI || {};
   const inGrid = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
   const plotOf = (x, y) => Math.floor(x / DATA.PLOT) + PLOTS * Math.floor(y / DATA.PLOT);
   const isRoad = (x, y) => !!g.roads[x + ',' + y];
-  const centre = b => { const d = DATA.BUILDINGS[b.type]; return iso(b.x + (d.w - 1) / 2, b.y + (d.h - 1) / 2); };
+  const size = b => Sim.dim(b.type, b.flip);   // a turned gate has a turned footprint
+  const centre = b => { const d = size(b); return iso(b.x + (d.w - 1) / 2, b.y + (d.h - 1) / 2); };
   const now = () => Date.now();
 
   /* ---------- saving ---------- */
@@ -84,7 +85,7 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- painter's order: a true occlusion sort, since footprints differ ---------- */
   function sortBuildings() {
-    const key = g.buildings.map(b => b.id + ':' + b.x + ',' + b.y).join('|');
+    const key = g.buildings.map(b => b.id + ':' + b.x + ',' + b.y + (b.flip ? 'f' : '')).join('|');
     if (key === orderKey) return;
     orderKey = key;
     const list = g.buildings.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y));
@@ -99,7 +100,7 @@ window.SUMI = window.SUMI || {};
     order = out;
   }
   function behind(a, b) {
-    const da = DATA.BUILDINGS[a.type], db = DATA.BUILDINGS[b.type];
+    const da = size(a), db = size(b);
     const aBefore = a.x + da.w <= b.x || a.y + da.h <= b.y;
     const bBefore = b.x + db.w <= a.x || b.y + db.h <= a.y;
     return aBefore && !bBefore;
@@ -135,21 +136,65 @@ window.SUMI = window.SUMI || {};
     const path = []; for (let k = last; k; k = from[k]) path.push(k.split(',').map(Number)); return path;   // first tile = the edge of town, last = the waiting place
   }
   let firstLook = true;                  // someone already waiting when the game opens is not made to walk in again
-  /* helpers walk straight to the next roof that needs them, do one job, rest a moment, and go again */
+  /* helpers walk round buildings to the nearest roof that needs them, do what is in reach, rest, and go again */
   const hands = {};
+  // cheapest way from a tile to the side of a building: roads are quickest, walls are only crossed when there is no way round
+  function route(sx, sy, b) {
+    const wall = new Set();
+    for (const o of g.buildings) { const d = size(o), p = Sim.passOf(o.type, o.x, o.y, o.flip); for (let x = o.x; x < o.x + d.w; x++) for (let y = o.y; y < o.y + d.h; y++) if (!p || p[0] !== x || p[1] !== y) wall.add(x + y * N); }
+    const d = size(b), goals = new Set();
+    for (let x = b.x - 1; x <= b.x + d.w; x++) for (let y = b.y - 1; y <= b.y + d.h; y++) {
+      const side = (x < b.x || x >= b.x + d.w) !== (y < b.y || y >= b.y + d.h);
+      if (side && x >= 0 && y >= 0 && x < N && y < N && !wall.has(x + y * N)) goals.add(x + y * N);
+    }
+    if (!goals.size) goals.add(b.x + b.y * N);
+    const start = sx + sy * N, cost = new Map([[start, 0]]), from = new Map(), open = [[0, start]], push = (c, k) => {   // a small binary heap
+      let i = open.push([c, k]) - 1; while (i) { const u = (i - 1) >> 1; if (open[u][0] <= c) break; open[i] = open[u]; i = u; } open[i] = [c, k];
+    }, pop = () => {
+      const top = open[0], last = open.pop(); if (!open.length) return top; let i = 0;
+      for (;;) { let c = i * 2 + 1; if (c >= open.length) break; if (c + 1 < open.length && open[c + 1][0] < open[c][0]) c++; if (open[c][0] >= last[0]) break; open[i] = open[c]; i = c; }
+      open[i] = last; return top;
+    };
+    while (open.length) {
+      const [c, k] = pop(); if (c > cost.get(k)) continue;
+      if (goals.has(k)) { const path = []; for (let p = k; p !== start; p = from.get(p)) path.unshift([p % N, Math.floor(p / N)]); return path; }
+      const x = k % N, y = Math.floor(k / N);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = x + dx, z = y + dy; if (a < 0 || z < 0 || a >= N || z >= N) continue;
+        const nk = a + z * N, nc = c + (wall.has(nk) ? 40 : isRoad(a, z) ? 1 : 1.6);
+        if (nc < (cost.has(nk) ? cost.get(nk) : Infinity)) { cost.set(nk, nc); from.set(nk, k); push(nc, nk); }
+      }
+    }
+    return [];
+  }
   function stepHelpers(dt) {
+    const skill = Sim.helperSkill(g);
+    let side = -8;
     for (const h of DATA.HELPERS || []) {
+      side += 4;
       if (!g.helpers[h.id] || !Sim.working(g, h.id)) { delete hands[h.id]; continue; }
-      const p = hands[h.id] || (hands[h.id] = { x: 8, y: 12, tx: 8, ty: 12, t: 0, ph: 0, side: 0, kind: h.kind, wait: 0.5, job: null });
+      let p = hands[h.id];
+      if (!p) { const k = Object.keys(g.roads)[0], [x, y] = k ? k.split(',').map(Number) : [8, 12]; p = hands[h.id] = { x, y, tx: x, ty: y, t: 0, ph: 0, side, kind: h.kind, wait: 0.5, job: null, key: '', path: [] }; }
       if (p.wait > 0) { p.wait -= dt; continue; }
-      const b = Sim.helperJob(g, h.id);
-      if (!b) { p.tx = p.x; p.ty = p.y; continue; }
-      const d = DATA.BUILDINGS[b.type]; p.tx = b.x + d.w - 0.4; p.ty = b.y + d.h - 0.4;
-      const dx = p.tx - p.x, dy = p.ty - p.y, far = Math.hypot(dx, dy), go = dt * 2.6;
-      if (far > go) { p.x += dx / far * go; p.y += dy / far * go; p.ph += dt * 0.9; continue; }
-      p.x = p.tx; p.y = p.ty; p.wait = 1.2;
-      const r = Sim.act(g, b.id, now());
-      if (r.ok) { if (r.kind === 'collect') addFloat(b, words(r.gain)); refresh(); }
+      if (p.x !== p.tx || p.y !== p.ty) {                       // part way along a tile
+        p.t += dt * skill.speed; p.ph += dt * 0.9;
+        if (p.t < 1) continue;
+        p.x = p.tx; p.y = p.ty; p.t = 0;
+      }
+      const jobs = Sim.helperJobs(g, h.id);
+      const b = jobs.find(j => j.id === p.job) || Sim.helperJob(g, h.id, [p.x, p.y]);
+      if (!b) { p.job = null; continue; }
+      const key = b.id + '|' + orderKey;
+      if (p.job !== b.id || p.key !== key) { p.job = b.id; p.key = key; p.path = route(p.x, p.y, b); }
+      if (p.path.length) { [p.tx, p.ty] = p.path.shift(); p.t = 0; continue; }
+      p.wait = skill.rest; p.job = null;
+      let did = false;
+      for (const j of jobs) {                                   // and everything else of the kind within reach
+        if (j.id !== b.id && Sim.distance(b, j) > skill.reach) continue;
+        const r = Sim.act(g, j.id, now());
+        if (r.ok) { did = true; if (r.kind === 'collect') addFloat(j, words(r.gain)); }
+      }
+      if (did) refresh();
     }
   }
   function stepGuest(dt) {
@@ -184,7 +229,7 @@ window.SUMI = window.SUMI || {};
   }
   const bucket = () => { const s = cam.z * DPR; return s <= 1 ? 1 : s <= 2 ? 2 : 3; };
   function spriteOf(b) {
-    const d = DATA.BUILDINGS[b.type];
+    const d = size(b);
     return b.state === 'building' ? Art.site(d.w, d.h, bucket()) : Art.sprite(b.type, b.lvl, bucket(), b.id, b.flip);
   }
   function blit(sp, wx, wy) { ctx.drawImage(sp.canvas, wx - sp.ax, wy - sp.ay, sp.w, sp.h); }
@@ -258,7 +303,7 @@ window.SUMI = window.SUMI || {};
       let at = -1;
       const px = p.b !== undefined ? p.x : p.t < 0.5 ? p.x : p.tx, py = p.b !== undefined ? p.y : p.t < 0.5 ? p.y : p.ty;
       for (let i = 0; i < order.length; i++) {
-        const b = order[i], d = DATA.BUILDINGS[b.type];
+        const b = order[i], d = size(b);
         // only buildings that share the walker's strip of screen can hide them or be hidden
         const pw = (px - py) * HW;
         if (pw + 12 < (b.x - b.y - d.h) * HW || pw - 12 > (b.x + d.w - b.y) * HW) continue;
@@ -278,7 +323,7 @@ window.SUMI = window.SUMI || {};
       const [wx, wy] = iso(b.x, b.y), sp = spriteOf(b);
       const left = wx - sp.ax, top = wy - sp.ay;
       if (left < x1 && left + sp.w > x0 && top < y1 && top + sp.h > y0) {
-        const d = DATA.BUILDINGS[b.type];
+        const d = size(b);
         if (selected === b.id) diamond(b.x, b.y, d.w, d.h, 'rgba(176,58,46,.16)', '#b03a2e');
         ctx.globalAlpha = (mode.mode === 'move' && ghost && ghost.id === b.id) ? 0.25 : editing && mode.mode !== 'erase' ? 0.72 : 1;
         blit(sp, wx, wy);
@@ -320,7 +365,7 @@ window.SUMI = window.SUMI || {};
       }
     }
     if (ghost) {
-      const d = DATA.BUILDINGS[ghost.type], [wx, wy] = iso(ghost.x, ghost.y);
+      const d = size(ghost), [wx, wy] = iso(ghost.x, ghost.y);
       diamond(ghost.x, ghost.y, d.w, d.h, ghost.ok ? 'rgba(93,115,80,.38)' : 'rgba(176,58,46,.34)', ghost.ok ? '#5d7350' : '#b03a2e');
       ctx.globalAlpha = 0.85; blit(Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0, ghost.flip), wx, wy); ctx.globalAlpha = 1;
     }
@@ -399,32 +444,36 @@ window.SUMI = window.SUMI || {};
   }
   function select(b) { selected = b ? b.id : null; UI.select(b); }
   function checkGhost() {
-    const r = Sim.canPlace(g, ghost.type, ghost.x, ghost.y, ghost.id);
+    const r = Sim.canPlace(g, ghost.type, ghost.x, ghost.y, ghost.id, ghost.flip);
     ghost.ok = r.ok;
-    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why });
+    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, turns: Art.turns(ghost.type) });
   }
   function moveGhost(sx, sy) {
-    const d = DATA.BUILDINGS[ghost.type], [wx, wy] = toWorld(sx, sy);
+    const d = size(ghost), [wx, wy] = toWorld(sx, sy);
     const [tx, ty] = tileOf(wx, wy);
     const x = clamp(tx - Math.floor((d.w - 1) / 2), 0, N - d.w), y = clamp(ty - Math.floor((d.h - 1) / 2), 0, N - d.h);
     if (x === ghost.x && y === ghost.y) return;
     ghost.x = x; ghost.y = y; checkGhost();
   }
-  function nearRoad(type, x, y) {
-    const d = DATA.BUILDINGS[type];
+  function nearRoad(type, x, y, flip) {
+    const d = Sim.dim(type, flip);
     for (let i = 0; i < d.w; i++) if (isRoad(x + i, y - 1) || isRoad(x + i, y + d.h)) return true;
     for (let j = 0; j < d.h; j++) if (isRoad(x - 1, y + j) || isRoad(x + d.w, y + j)) return true;
     return false;
   }
   function bestSpot(type) {
-    const [cx, cy] = tileOf(cam.x, cam.y), d = DATA.BUILDINGS[type];
+    const [cx, cy] = tileOf(cam.x, cam.y), def = DATA.BUILDINGS[type];
     let best = null, score = 1e9;
-    for (let x = 0; x <= N - d.w; x++) for (let y = 0; y <= N - d.h; y++) {
-      if (!Sim.canPlace(g, type, x, y).ok) continue;
-      const s = Math.abs(x - cx) + Math.abs(y - cy) + (d.needsRoad && !nearRoad(type, x, y) ? 30 : 0);
-      if (s < score) { score = s; best = [x, y]; }
+    for (const flip of def.gate ? [0, 1] : [0]) {
+      const d = Sim.dim(type, flip);
+      for (let x = 0; x <= N - d.w; x++) for (let y = 0; y <= N - d.h; y++) {
+        if (!Sim.canPlace(g, type, x, y, null, flip).ok) continue;
+        const p = Sim.passOf(type, x, y, flip);                    // a gate looks for a road to stand over
+        const s = Math.abs(x - cx) + Math.abs(y - cy) + (def.needsRoad && !nearRoad(type, x, y, flip) ? 30 : 0) + (p && !isRoad(p[0], p[1]) ? 30 : 0);
+        if (s < score) { score = s; best = [x, y, flip]; }
+      }
     }
-    return best || [clamp(cx, 0, N - d.w), clamp(cy, 0, N - d.h)];
+    return best || [clamp(cx, 0, N - def.w), clamp(cy, 0, N - def.h), 0];
   }
 
   /* ---------- what the UI can ask for ---------- */
@@ -449,20 +498,26 @@ window.SUMI = window.SUMI || {};
       ghost = { type: b.type, id: b.id, x: b.x, y: b.y, lvl: b.lvl, flip: b.flip }; checkGhost();
     },
     startPlace(type) {
-      const [x, y] = bestSpot(type);
-      setMode({ mode: 'place', type }); ghost = { type, x, y };
-      const d = DATA.BUILDINGS[type], [wx, wy] = iso(x + (d.w - 1) / 2, y + (d.h - 1) / 2), [sx, sy] = toScreen(wx, wy);
+      const [x, y, flip] = bestSpot(type);
+      setMode({ mode: 'place', type }); ghost = { type, x, y, flip };
+      const d = Sim.dim(type, flip), [wx, wy] = iso(x + (d.w - 1) / 2, y + (d.h - 1) / 2), [sx, sy] = toScreen(wx, wy);
       if (sx < 60 || sx > W - 60 || sy < 130 || sy > H - 170) lookAt(wx, wy);
       checkGhost();
     },
     startRoad(road) { setMode({ mode: 'road', road: road || 1 }); }, startErase() { setMode({ mode: 'erase' }); },
+    rotateGhost() {                     // turn it before it is built
+      if (!ghost || !Art.turns(ghost.type)) return;
+      ghost.flip = ghost.flip ? 0 : 1;
+      if (DATA.BUILDINGS[ghost.type].gate) { const d = size(ghost); ghost.x = clamp(ghost.x + (ghost.flip ? 1 : -1), 0, N - d.w); ghost.y = clamp(ghost.y + (ghost.flip ? -1 : 1), 0, N - d.h); }
+      Snd.brush(); checkGhost();
+    },
     confirmPlace() {
       if (!ghost) return;
       const type = ghost.type, moving = mode.mode === 'move';
-      const r = moving ? Sim.move(g, ghost.id, ghost.x, ghost.y) : Sim.place(g, type, ghost.x, ghost.y, now());
+      const flip = ghost.flip ? 1 : 0, r = moving ? Sim.move(g, ghost.id, ghost.x, ghost.y, flip) : Sim.place(g, type, ghost.x, ghost.y, now(), flip);
       if (!r.ok) { fail(r); return r; }
       Snd.place(); setMode({ mode: 'normal' }); refresh();
-      if (!moving && DATA.BUILDINGS[type].needsRoad && !nearRoad(type, r.b.x, r.b.y)) UI.toast('It needs a road beside it to open.');
+      if (!moving && DATA.BUILDINGS[type].needsRoad && !nearRoad(type, r.b.x, r.b.y, r.b.flip)) UI.toast('It needs a road beside it to open.');
       return r;
     },
     cancelMode() { setMode({ mode: 'normal' }); },
@@ -590,7 +645,7 @@ window.SUMI = window.SUMI || {};
     }
     if (pts.size > 2) return;
     const [wx, wy] = toWorld(e.clientX, e.clientY), [tx, ty] = tileOf(wx, wy);
-    const d = ghost && DATA.BUILDINGS[ghost.type];
+    const d = ghost && size(ghost);
     const onGhost = d && tx >= ghost.x - 1 && ty >= ghost.y - 1 && tx <= ghost.x + d.w && ty <= ghost.y + d.h;
     drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, paint: painting() && e.button === 0, ghost: onGhost };
     lastRoad = null;
@@ -632,7 +687,7 @@ window.SUMI = window.SUMI || {};
     if (e.key === 'ArrowLeft') cam.x -= s; else if (e.key === 'ArrowRight') cam.x += s;
     else if (e.key === 'ArrowUp') cam.y -= s; else if (e.key === 'ArrowDown') cam.y += s;
     else if (e.key === '+' || e.key === '=') cam.z *= 1.12; else if (e.key === '-') cam.z /= 1.12;
-    else if (e.key === 'Enter' && ghost) api.confirmPlace(); else return;
+    else if (e.key === 'Enter' && ghost) api.confirmPlace(); else if ((e.key === 'r' || e.key === 'R') && ghost) api.rotateGhost(); else return;
     limitCam();
   });
 

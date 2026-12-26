@@ -245,7 +245,7 @@
 
     /* ---------- landmarks: charm, and ink on a free timer ---------- */
     torii: {
-      name: 'Red Gate', kanji: '鳥居', cat: 'landmark', w: 2, h: 1,
+      name: 'Red Gate', kanji: '鳥居', cat: 'landmark', w: 3, h: 1, gate: true,   // the road runs under the middle tile
       cost: { coins: 900, wood: 14 }, buildSec: 90, unlock: 6, xp: 45, max: 1, needsRoad: false,
       desc: 'A gate for the mountain path. It gathers a little ink.',
       levels: [

@@ -643,7 +643,7 @@ window.SUMI = window.SUMI || {};
       };
       return { paint, el: h('div', 'sm-helper', h('div', '', h('b', '', d.name), state), b) };
     });
-    const free = h('p', 'sm-dim'), update = () => { const i = SUMI.Sim.info(G); txt(free, 'Free residents: ' + Math.max(0, i.pop - i.jobs) + '. Each helper needs one, and works while the game is open.'); rows.forEach(r => r.paint()); };
+    const free = h('p', 'sm-dim'), update = () => { const i = SUMI.Sim.info(G); const k = SUMI.Sim.helperSkill(G); txt(free, 'Free residents: ' + Math.max(0, i.pop - i.jobs) + '. Each helper needs one, and works while the game is open. They get quicker as your town levels up: at level ' + G.level + ' they reach ' + k.reach + (k.reach === 1 ? ' tile' : ' tiles') + ' around them.'); rows.forEach(r => r.paint()); };
     openDlg({ kind: 'helpers', label: 'Helpers', nodes: [dlgHead('Helpers', '手伝い'), free, ...rows.map(r => r.el), okBtn('Done')], update });
     update();
   }
@@ -722,7 +722,7 @@ window.SUMI = window.SUMI || {};
       const bad = mode.valid === false;
       txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? 'Good spot. Tap or drag on the town to change it.' :
         mode.why || (k === 'road' ? 'Drag across your land.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. To remove a building, tap it and choose Remove.'));
-      cls(E.mS, 'sm-warn', bad); off(E.mYes, bad);
+      cls(E.mS, 'sm-warn', bad); off(E.mYes, bad); show(E.mRot, put && !!mode.turns);
     } else pump();
   }
 
@@ -745,7 +745,8 @@ window.SUMI = window.SUMI || {};
     E.mT = h('b'); E.mS = h('span'); E.mS.setAttribute('aria-live', 'polite');
     E.mYes = btn('sm-red', () => { if (isOff(E.mYes)) toast(mode.why || 'It does not fit here.'); else tell(api.confirmPlace()); });
     E.mNo = btn('', () => api.cancelMode());
-    E.modebar = h('div', 'sm-modebar', h('div', 'sm-mtext', E.mT, E.mS), h('div', 'sm-row', E.mNo, E.mYes));
+    E.mRot = btn('sm-line', () => api.rotateGhost(), 'Rotate'); E.mRot.hidden = true;
+    E.modebar = h('div', 'sm-modebar', h('div', 'sm-mtext', E.mT, E.mS), h('div', 'sm-row', E.mNo, E.mRot, E.mYes));
     E.modebar.hidden = true;
     E.bottom = h('div', 'sm-bottom', E.nav, E.modebar);
 

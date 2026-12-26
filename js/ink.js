@@ -26,12 +26,21 @@ window.SUMI = window.SUMI || {};
     const o = { canvas: cv, ax: p.ax, ay: p.ay, w: p.w, h: p.h }; cache.set(key, o); return o;
   }
   /* variant: any whole number, normally the building's id; odd ones use the second drawing where there is one */
-  Art.turns = type => !!PICS[type + '.1.r'];
+  Art.turns = type => !!PICS[type + '.1.r'] || !!(DATA.BUILDINGS[type] || {}).gate;
+  /* a gate is painted once; it is shifted to sit on three tiles, and mirrored when turned */
+  function span(sp, key, turned) {
+    const id = key + (turned ? '|m' : '|s') + sp.canvas.width, hit = cache.get(id); if (hit) return hit;
+    let cv = sp.canvas, ax = sp.ax - 16; const ay = sp.ay - 8;
+    if (turned) { cv = canvas(sp.canvas.width, sp.canvas.height); const c = cv.getContext('2d', { willReadFrequently: true }); c.translate(cv.width, 0); c.scale(-1, 1); c.drawImage(sp.canvas, 0, 0); ax = sp.w - ax; }
+    const o = { canvas: cv, ax, ay, w: sp.w, h: sp.h }; cache.set(id, o); return o;
+  }
   Art.sprite = function (type, lvl, scale, variant, turned) {
-    lvl = clamp(Math.round(lvl) || 1, 1, 3); let n = type + '.' + lvl; if (turned && PICS[n + '.r']) n += '.r'; else if (variant % 2 && PICS[n + '.b']) n += '.b';
+    lvl = clamp(Math.round(lvl) || 1, 1, 3); let n = type + '.' + lvl;
+    if ((DATA.BUILDINGS[type] || {}).gate) return span(picture(n, scale), n, turned);
+    if (turned && PICS[n + '.r']) n += '.r'; else if (variant % 2 && PICS[n + '.b']) n += '.b';
     return picture(n, scale);
   };
-  Art.site = (w, h, scale) => picture('site.' + (w * h >= 9 ? 4 : w * h >= 4 ? 3 : w * h >= 2 ? 2 : 1), scale);
+  Art.site = (w, h, scale) => w * h === 3 ? span(picture('site.2', scale), 'site.2', h > w) : picture('site.' + (w * h >= 9 ? 4 : w * h >= 4 ? 3 : w * h >= 2 ? 2 : 1), scale);
 
   /* ---------- icons ---------- */
   const icons = new Map();
