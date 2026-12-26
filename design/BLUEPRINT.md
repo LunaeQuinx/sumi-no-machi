@@ -155,3 +155,4 @@ These replace the older numbers above.
 - Quest kinds `catch` (fish caught), `book` (kinds found), `trip` (trips brought home).
 - `DATA.RIVER {y, h}`: rows 24 to 27 are water, all of it outside the old 24x24 map. `Sim.wet(x, y)`. Nothing is built there except `shore` buildings (dock, harbour: always at row 24, land beside them must be owned, never turned) and roads, which are drawn as bridges. On load, anything else standing in the river is paid back and a dock saved on land is moved to the bank.
 - `Sim.reach(g, buildingOrGhost)` lists the homes a decoration helps with the percent it really adds, or the decorations that help a home. A home never gets more than 50%.
+- A road over all four river rows becomes an arched bridge (`Art.arches`, `Art.archAt`, `Art.drawBridge`), drawn with the buildings so the boat passes under and people walk over. A road only part of the way is a low jetty and turns the boat back.

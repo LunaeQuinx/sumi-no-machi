@@ -152,10 +152,52 @@ window.SUMI = window.SUMI || {};
     plain(c); c.globalAlpha = 1; c.drawImage(work, 0, 0);
   }
   /* a road over the river is a timber bridge with a low red rail */
+  /* a road that crosses the whole river rises in an arch, high enough for the boat. These are the columns that do. */
+  Art.arches = function (roads) {
+    const R = DATA.RIVER, out = new Set(); if (!R) return out;
+    for (let x = 0; x < DATA.GRID; x++) { let all = true; for (let y = R.y; y < R.y + R.h; y++) if (!roads[x + ',' + y]) all = false; if (all) out.add(x); }
+    return out;
+  };
+  const LAND = 0.35;                                     // how far the ends rest on the banks
+  /* height of the deck in world px; b is a tile-corner coordinate across the river */
+  Art.archAt = b => { const R = DATA.RIVER, s = (b - R.y + LAND) / (R.h + 2 * LAND); return s <= 0 || s >= 1 ? 0 : 36 * (1 - Math.pow(Math.abs(2 * s - 1), 2.8)); };
+  /* one tile of an arched bridge: part 0 = posts, deck and far rail, part 1 = the near rail, which goes in front of whoever is walking */
+  const decked = new Map();
+  Art.drawBridge = function (c, x, y, part, joined) {     // kept as pictures, since the planks are many small strokes
+    const k = clamp(Math.ceil(c.getTransform().a * 2) / 2, 1, 4), key = [x, y, part, +joined[0], +joined[1], k].join(), o = at(x + 0.5, y + 0.5), X = 66, Y = 84; let cv = decked.get(key);
+    if (!cv) { if (decked.size > 160) decked.clear(); cv = canvas(X * 2 * k, 132 * k); const q = cv.getContext('2d'); q.setTransform(k, 0, 0, k, (X - o[0]) * k, (Y - o[1]) * k); bridgePart(q, x, y, part, joined); decked.set(key, cv); }
+    c.drawImage(cv, o[0] - X, o[1] - Y, X * 2, 132);
+  };
+  function bridgePart(c, x, y, part, joined) {
+    const R = DATA.RIVER, b0 = y === R.y ? y - LAND : y, b1 = y === R.y + R.h - 1 ? y + 1 + LAND : y + 1, E0 = 0.07, E1 = 0.93;
+    const q = (u, b, z) => { const p = at(x + u, b); return [p[0], p[1] - Art.archAt(b) - (z || 0)]; };
+    const rail = u => {
+      const m = 6; for (const [col, lw] of [['rgba(30,20,16,.95)', 3.4], ['#a83f2b', 1.9]]) {
+        c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+        for (const z of [11, 6]) for (let i = 0; i <= m; i++) c[i ? 'lineTo' : 'moveTo'](...q(u, b0 + (b1 - b0) * i / m, z));
+        for (const b of [b0 + 0.04, y + 0.5, y + 1].concat(b1 > y + 1 ? [b1 - 0.04] : [])) { c.moveTo(...q(u, b, 0)); c.lineTo(...q(u, b, 14)); } c.stroke();
+      }
+      c.fillStyle = '#c9a23e'; for (const b of [y === R.y ? b0 + 0.04 : null, y === R.y + R.h - 1 ? b1 - 0.04 : null]) if (b !== null) { const p = q(u, b, 15); c.beginPath(); c.arc(p[0], p[1], 2.2, 0, 7); c.fill(); }
+    };
+    c.save(); c.lineJoin = c.lineCap = 'round';
+    if (part) { if (!joined[1]) rail(E1); c.restore(); return; }
+    // no posts in the middle: that is the channel for the boat
+    const mid = y + 1 === R.y + R.h / 2;
+    if (y < R.y + R.h - 1 && !mid) for (const u of [0.16, 0.84]) { const f = at(x + u, y + 1), h = q(u, y + 1, -2); for (const [col, lw] of [['rgba(28,20,16,.95)', 5.4], ['#6a4a36', 3.2]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(...f); c.lineTo(...h); c.stroke(); } c.strokeStyle = 'rgba(250,248,238,.6)'; c.lineWidth = 1; c.beginPath(); c.ellipse(f[0], f[1], 5.5, 2.2, 0, 0, 7); c.stroke(); }
+    if (y < R.y + R.h - 1 && !mid) { c.strokeStyle = 'rgba(40,28,22,.95)'; c.lineWidth = 3; c.beginPath(); c.moveTo(...q(0.16, y + 1, -9)); c.lineTo(...q(0.84, y + 1, -9)); c.stroke(); }
+    if (!joined[0]) rail(E0);
+    const n = Math.round((b1 - b0) * 7);
+    c.strokeStyle = 'rgba(38,28,22,.72)'; c.lineWidth = 0.8;
+    for (let i = 0; i < n; i++) { const a = b0 + (b1 - b0) * i / n, b = b0 + (b1 - b0) * (i + 1) / n, tone = Math.floor(hs(x * 7 + i, y * 5) * 34); c.fillStyle = `rgb(${142 + tone},${106 + tone},${72 + Math.floor(tone * 0.7)})`; c.beginPath(); outline(c, [q(E0, a), q(E1, a), q(E1, b), q(E0, b)]); c.fill(); c.stroke(); }
+    c.fillStyle = '#7c3526'; c.strokeStyle = 'rgba(30,20,16,.92)'; c.lineWidth = 1; const side = []; for (let i = 0; i <= 6; i++) side.push(q(E1, b0 + (b1 - b0) * i / 6, 0)); for (let i = 6; i >= 0; i--) side.push(q(E1, b0 + (b1 - b0) * i / 6, -5)); c.beginPath(); outline(c, side); c.fill(); c.stroke();
+    c.restore();
+  }
+  /* roads that only go part of the way are a low jetty, painted with the ground */
   function bridges(c, roads) {
-    const has = (x, y) => !!roads[x + ',' + y]; c.lineJoin = c.lineCap = 'round';
+    const high = Art.arches(roads), has = (x, y) => !!roads[x + ',' + y]; c.lineJoin = c.lineCap = 'round';
     for (const pass of [0, 1, 2]) for (const k in roads) {
       const [x, y] = k.split(',').map(Number); if (!wetRow(y)) continue;
+      if (high.has(x)) { if (!pass) { c.fillStyle = 'rgba(24,34,42,.30)'; c.beginPath(); outline(c, [at(x + 0.10, y), at(x + 0.94, y), at(x + 0.94, y + 1), at(x + 0.10, y + 1)].map(p => [p[0] + 9, p[1] + 5])); c.fill(); } continue; }
       const n = has(x, y - 1), s = has(x, y + 1), w = has(x - 1, y), e = has(x + 1, y), across = (w || e) && !(n || s), q = across ? (u, v) => at(x + u, y + v) : (u, v) => at(x + v, y + u);
       const u0 = !across && n && !wetRow(y - 1) ? -0.30 : 0, u1 = !across && s && !wetRow(y + 1) ? 1.30 : 1, up = (p, z) => [p[0], p[1] - z];
       if (pass === 0) { c.fillStyle = 'rgba(24,34,42,.34)'; c.beginPath(); outline(c, [q(u0, 0.10), q(u1, 0.10), q(u1, 0.94), q(u0, 0.94)].map(p => [p[0] + 5, p[1] + 7])); c.fill(); continue; }

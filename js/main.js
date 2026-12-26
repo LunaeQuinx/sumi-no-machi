@@ -169,13 +169,23 @@ window.SUMI = window.SUMI || {};
     }
     return [];
   }
-  /* one boat keeps to the far side of the river, up and down the longest stretch without a bridge */
+  /* arched bridges: which columns, the pieces to draw, and how high someone on one stands */
+  let spans = new Set(), spansKey = null, decks = [], rails = [];
+  function findSpans() {
+    const R = DATA.RIVER; if (!R) return; const key = Object.keys(g.roads).filter(k => Sim.wet(0, +k.split(',')[1])).join(' '); if (key === spansKey) return;
+    spansKey = key; spans = Art.arches(g.roads); decks = []; rails = [];
+    for (const x of spans) for (let y = R.y; y < R.y + R.h; y++) { const o = { x, y, tx: x, ty: y, t: 0, joined: [spans.has(x - 1), spans.has(x + 1)] }; decks.push(Object.assign({ deck: 1 }, o)); rails.push(Object.assign({ deck: 2 }, o)); }
+  }
+  const rise = (x, y) => spans.has(Math.round(x)) ? Art.archAt(y + 0.5) : 0;
+  /* one boat goes up and down the middle of the river, under the arches and round whatever stands in the water */
   let lane = null, laneKey = '';
   function ferry(t) {
-    const R = DATA.RIVER; if (!R) return []; const y = R.y + R.h - 1, key = Object.keys(g.roads).filter(k => k.endsWith(',' + y)).join();
-    if (!lane || key !== laneKey) { laneKey = key; lane = [0, 0]; for (let x = -5, from = -5; x <= N + 4; x++) if (x === N + 4 || isRoad(x, y)) { if (x - from > lane[1] - lane[0]) lane = [from, x]; from = x + 1; } }
+    const R = DATA.RIVER; if (!R) return []; const key = Object.keys(g.roads).filter(k => Sim.wet(0, +k.split(',')[1])).join() + '|' + spans.size, low = x => [0, 1, 2, 3].some(i => isRoad(x, R.y + i)) && !spans.has(x);
+    if (!lane || key !== laneKey) { laneKey = key; lane = [0, 0]; for (let x = -3, from = -3; x <= N + 2; x++) if (x === N + 2 || low(x)) { if (x - from > lane[1] - lane[0]) lane = [from, x]; from = x + 1; } }
     const len = lane[1] - lane[0] - 3.4; if (len < 3) return [];
     const u = reduced ? 0.7 : (t / 1000 * 0.28 % (len * 2)) / len, back = u > 1, x = lane[0] + 1.2 + len * (back ? 2 - u : u);
+    let near = 9; for (const b of g.buildings) if (DATA.BUILDINGS[b.type].shore) near = Math.min(near, Math.max(0, b.x - x, x - b.x - size(b).w + 1));
+    const q = clamp((2 - near) / 0.8, 0, 1), mid = R.y + R.h / 2 - 0.5, y = mid + (R.y + R.h - 1 - mid) * q * q * (3 - 2 * q);
     return [{ boat: back ? -1 : 1, x, y, tx: x, ty: y, t: 0 }];
   }
   function stepHelpers(dt) {
@@ -243,12 +253,12 @@ window.SUMI = window.SUMI || {};
       k.t = k.at - i; [k.x, k.y] = a; [k.tx, k.ty] = b;
     }
   }
-  const trekSpot = k => { const w = iso(k.x + (k.tx - k.x) * k.t, k.y + (k.ty - k.y) * k.t); return [w[0] + k.side, w[1]]; };
+  const trekSpot = k => { const x = k.x + (k.tx - k.x) * k.t, y = k.y + (k.ty - k.y) * k.t, w = iso(x, y); return [w[0] + k.side, w[1] - rise(x, y)]; };
   const trekkers = () => [...treks.values()].filter(k => k.fade > 0 && k.x !== undefined);
   function trekHit(wx, wy) {
     return trekkers().find(k => { if (k.way < 1 || !g.trips.some(t => t.id === k.id)) return false; const [x, y] = trekSpot(k); return Math.hypot(wx - x, wy - (y - 37)) < Math.max(16, 22 / cam.z) || (Math.abs(wx - x) < 11 && wy > y - 26 && wy < y + 5); });
   }
-  const guestSpot = () => { const w = iso(guest.x + (guest.tx - guest.x) * guest.t, guest.y + (guest.ty - guest.y) * guest.t); return [w[0], w[1]]; };
+  const guestSpot = () => { const x = guest.x + (guest.tx - guest.x) * guest.t, y = guest.y + (guest.ty - guest.y) * guest.t, w = iso(x, y); return [w[0], w[1] - rise(x, y)]; };
   function guestHit(wx, wy) {
     if (!guest || !guest.path || guest.way < 0 || !g.visit) return false;
     const [x, y] = guestSpot(); return Math.hypot(wx - x, wy - (y - 37)) < Math.max(16, 22 / cam.z) || (Math.abs(wx - x) < 11 && wy > y - 26 && wy < y + 5);
@@ -367,7 +377,8 @@ window.SUMI = window.SUMI || {};
     // buildings with walkers threaded between them
     const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(W, H);
     const slots = order.map(() => []), first = [];
-    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), ferry(t), strings);
+    findSpans();
+    const strings = n.fest > 0.01 ? garlands() : [], crowd = ferry(t).concat(decks, people, guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), rails, strings);
     for (const p of crowd) {
       let at = -1;
       const px = p.b !== undefined ? p.x : p.t < 0.5 ? p.x : p.tx, py = p.b !== undefined ? p.y : p.t < 0.5 ? p.y : p.ty;
@@ -380,10 +391,13 @@ window.SUMI = window.SUMI || {};
       }
       (at < 0 ? first : slots[at]).push(p);
     }
+    const sail = crowd.find(p => p.boat);                        // under a bridge the boat has to be painted before it
+    if (sail) { const lists = [first].concat(slots), from = lists.findIndex(l => l.includes(sail)); let to = from; decks.forEach(k => { if (Math.abs(k.x - sail.x) < 1.5) to = Math.min(to, lists.findIndex(l => l.includes(k))); }); if (to < from) { lists[from].splice(lists[from].indexOf(sail), 1); lists[to].unshift(sail); } }
     const walk = p => {
+      if (p.deck) return Art.drawBridge(ctx, p.x, p.y, p.deck - 1, p.joined);
       if (p.b !== undefined) return Art.garland(ctx, p.a, p.b, n.fest, p.x * 3 + p.y, reduced ? 0 : t / 1000);
       if (p.boat) { const [bx, by] = iso(p.x, p.y); return Art.drawBoat(ctx, bx, by, p.boat, reduced ? 0 : t / 1000 % 1e5); }
-      const x = p.x + (p.tx - p.x) * p.t, y = p.y + (p.ty - p.y) * p.t, [wx, wy] = iso(x, y);
+      const x = p.x + (p.tx - p.x) * p.t, y = p.y + (p.ty - p.y) * p.t, [wx, wy0] = iso(x, y), wy = wy0 - rise(x, y);
       if (p.fade !== undefined) ctx.globalAlpha = p.fade;
       Art.drawPerson(ctx, wx + p.side, wy, p.ph, p.kind, ((p.tx - p.x) - (p.ty - p.y) >= 0 ? 1 : -1) * (p.fade !== undefined && p.way < 0 ? -1 : 1));
       ctx.globalAlpha = 1;
@@ -467,12 +481,13 @@ window.SUMI = window.SUMI || {};
   }
 
   let strung = null, strungKey = '';
+  const hung = (x, y) => { const p = iso(x, y); return [p[0], p[1] - rise(x, y)]; };
   function garlands() {                 // a pole on every road tile and a string to each next one
     const keys = Object.keys(g.roads), key = keys.join(' '); if (key === strungKey) return strung;
     strungKey = key; strung = [];
     for (const k of keys) {
-      const [x, y] = k.split(',').map(Number), a = iso(x, y), next = [[x + 1, y], [x, y + 1]].filter(q => isRoad(q[0], q[1]));
-      for (const q of next.length ? next : [null]) strung.push({ x, y, a, b: q && iso(q[0], q[1]) });
+      const [x, y] = k.split(',').map(Number), a = hung(x, y), next = [[x + 1, y], [x, y + 1]].filter(q => isRoad(q[0], q[1]));
+      for (const q of next.length ? next : [null]) strung.push({ x, y, a, b: q && hung(q[0], q[1]) });
     }
     return strung;
   }
@@ -717,7 +732,11 @@ window.SUMI = window.SUMI || {};
     if (inGrid(x, y)) { const p = plotOf(x, y), i = Sim.plotInfo(g, p); if (!i.owned) UI.plot(p, i); }
   }
   function paintRoad(sx, sy) {
-    const [x, y] = tileOf(...toWorld(sx, sy)), k = x + ',' + y;
+    let [x, y] = tileOf(...toWorld(sx, sy));
+    if (mode.mode === 'erase') for (const d of decks) {           // an arched bridge is rubbed out where it is seen, not where it stands
+      const [wx, wy] = toWorld(sx, sy), p = iso(d.x, d.y); if (Math.abs(wx - p[0]) / HW + Math.abs(wy - p[1] + rise(d.x, d.y)) / HH <= 1) { x = d.x; y = d.y; }
+    }
+    const k = x + ',' + y;
     if (!inGrid(x, y) || k === lastRoad) return;
     const start = lastRoad === null; lastRoad = k;
     let r;
