@@ -410,9 +410,3 @@
 .sumi-ui .sm-filmsay{position:absolute;left:20px;right:20px;bottom:0;height:15%;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(19px,2.5vw,30px);line-height:1.3;color:#f2ecdf;opacity:0;transition:opacity .7s;text-wrap:balance}
 .sumi-ui .sm-filmsay.sm-on{opacity:1}
 .sumi-ui .sm-film.sm-gone .sm-filmsay,.sumi-ui .sm-film.sm-gone .sm-skipall{opacity:0}
-.sumi-ui .sm-touch{position:absolute;inset:0;z-index:4;width:100%;border:0;background:none;font:inherit;color:var(--ink);cursor:pointer;pointer-events:auto;transition:opacity .4s}
-.sumi-ui .sm-touch.sm-gone{opacity:0;pointer-events:none}
-.sumi-ui .sm-touch:focus{outline:none}
-.sumi-ui .sm-touch i{position:absolute;left:var(--x);top:var(--y);width:92px;height:92px;margin:-46px 0 0 -46px;border:3px solid var(--red);border-radius:50%;animation:sm-touch 1.7s ease-out infinite}
-.sumi-ui .sm-touch span{position:absolute;left:var(--x);top:calc(var(--y) + 74px);transform:translateX(-50%);white-space:nowrap;padding:9px 18px;background:var(--paper);border:2px solid var(--ink);border-radius:6px;font-size:18px}
-@keyframes sm-touch{0%{transform:scale(.45);opacity:0}30%{opacity:1}100%{transform:scale(1.25);opacity:0}}

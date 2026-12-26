@@ -95,7 +95,7 @@ window.SUMI = window.SUMI || {};
   let work = null, stamp = null;
   Art.ground = function (cv, box, S, g) {                // box: world px covered by cv; S: canvas px per world px
     const W = cv.width = Math.round(box.w * S), H = cv.height = Math.round(box.h * S), c = cv.getContext('2d'), size = DATA.PLOT, N = DATA.GRID / size;
-    if (!work) { work = canvas(W, H); stamp = canvas(W, H); }
+    if (!work || work.width !== W || work.height !== H) { work = canvas(W, H); stamp = canvas(W, H); }   // the story paints a smaller piece of land than the game
     const t = work.getContext('2d'), m = stamp.getContext('2d'), world = x => x.setTransform(S, 0, 0, S, -box.x * S, -box.y * S), plain = x => x.setTransform(1, 0, 0, 1, 0, 0);
     const wipe = x => { plain(x); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, W, H); world(x); };
     const fill = (x, name) => { x.fillStyle = x.createPattern(img[name], 'repeat'); x.save(); x.scale(0.5, 0.5); x.fillRect(box.x * 2, box.y * 2, box.w * 2, box.h * 2); x.restore(); };

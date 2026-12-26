@@ -69,13 +69,6 @@ window.SUMI = window.SUMI || {};
     root.classList.add('sm-telling'); root.append(all); E = all; show(); all.focus({ preventScroll: true });
   }
 
-  /* the first touch: the colour spreads from under the player's finger. After a while it begins by itself */
-  function touch(at, done) {
-    const b = el('button', 'sm-touch', el('i'), el('span', '', 'Touch the paper')); b.type = 'button'; b.style.setProperty('--x', at[0] + 'px'); b.style.setProperty('--y', at[1] + 'px');
-    let over = false; const go = e => { if (over) return; over = true; clearTimeout(wait); b.classList.add('sm-gone'); setTimeout(() => b.remove(), 500); done(e && e.clientX ? [e.clientX, e.clientY] : at); }, wait = setTimeout(go, 9000);
-    b.addEventListener('click', go); root.append(b); b.focus({ preventScroll: true });
-  }
-
   function drop() { if (E) E.remove(); E = null; step = 0; if (root) for (const k in ERRANDS) root.classList.remove('sm-errand-' + k); }
   function finish() { drop(); if (api) api.tourAt(DONE); }
   let F = null, words = null, foot = null;
@@ -101,5 +94,5 @@ window.SUMI = window.SUMI || {};
     if (n !== step) go(n);
   }
 
-  SUMI.Intro = { init(r) { root = r; }, stop: () => drop(), story, touch, guide, update, get step() { return step; }, get open() { return !!E; } };
+  SUMI.Intro = { init(r) { root = r; }, stop: () => drop(), story, guide, update, get step() { return step; }, get open() { return !!E; } };
 })();

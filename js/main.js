@@ -812,7 +812,7 @@ window.SUMI = window.SUMI || {};
     cam.z = z; wash = { t0: 0, at: c };
     const tall = W < 720 && H > W; lookAt(c[0] - (tall ? 0 : W * 0.20 / z), c[1] + (tall ? H * 0.27 / z : -H * 0.02));
     UI.hold(true); Snd.setNight(0);
-    const ui = document.getElementById('ui'), tell = seen => { film = null; SUMI.Intro.story(api, skipped => skipped ? colour(true) : SUMI.Intro.touch(toScreen(...c), p => { Snd.init(); wash.at = toWorld(...p); colour(false); }), seen); };
+    const ui = document.getElementById('ui'), tell = seen => { film = null; SUMI.Intro.story(api, colour, seen); };
     if (reduced || !SUMI.Film || !SUMI.Film.can()) tell(false);
     else { ui.classList.add('sm-telling'); film = SUMI.Film.open(ui, { z, dx: cam.x - c[0], dy: cam.y - c[1] }, how => { draw(now()); ui.classList.remove('sm-telling'); tell(how !== 'fail'); }); }
     function colour(skipped) {
