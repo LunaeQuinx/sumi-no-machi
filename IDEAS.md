@@ -15,6 +15,9 @@
 10. Fishing: dock, fish pond, sushi stall, 4 rods, 30 fish, fish book, Fisher helper.
 11. Trips (the expedition idea): five made-up villages, 5 minutes to 4 hours.
 12. Levels 21 to 30, Harbour, Great Castle, Festival Square, and decorations: maple, bamboo, wisteria arch, red bridge, guardian fox, carp streamers.
+13. A river across the new land, just past the edge of the old map. Dock and Harbour stand in it, roads over it are bridges, one boat goes up and down.
+14. Fishing signs: the shadow swims in, a ring closes while there is time to hook, a rod sign over the dock. The owner did not want colours for rarity.
+15. Decoration radius: gold area and +% on each home it helps, while placing or when selected.
 
 ## Open
 

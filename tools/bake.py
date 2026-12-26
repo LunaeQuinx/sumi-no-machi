@@ -28,7 +28,7 @@ def everything():
             names += [f'{t}.{l}.r'] if t not in ('torii', 'pine', 'sakura') else []   # turned to face the other way
     for t, n in NEWER.items():
         for l in range(1, n + 1):
-            names += [f'{t}.{l}'] + ([] if t in ('bamboo', 'wisteria', 'fox', 'koinobori', 'maple') else [f'{t}.{l}.r'])
+            names += [f'{t}.{l}'] + ([] if t in ('bamboo', 'wisteria', 'fox', 'koinobori', 'maple', 'dock', 'harbour') else [f'{t}.{l}.r'])
     return names
 
 

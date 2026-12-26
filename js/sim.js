@@ -75,6 +75,7 @@ window.SUMI = window.SUMI || {};
   function inGrid(x, y) { return isInt(x) && isInt(y) && x >= 0 && y >= 0 && x < D().GRID && y < D().GRID; }
   function perSide() { return Math.round(D().GRID / D().PLOT); }
   function plotAt(x, y) { return Math.floor(x / D().PLOT) + perSide() * Math.floor(y / D().PLOT); }
+  function wet(x, y) { var r = D().RIVER; return !!r && y >= r.y && y < r.y + r.h; }
   function owned(g, p) { return g.plots.indexOf(p) >= 0; }
 
   // a gate turns its footprint with it; everything else is square
@@ -94,10 +95,18 @@ window.SUMI = window.SUMI || {};
     return null;
   }
   // '' when the footprint is free, otherwise why not.
-  function blocked(g, w, h, x, y, ignoreId, roadsOk, pass) {
-    var i, j, b;
+  // on: 'shore' = stands in the river against the near bank, 'road' = may cross the river as a bridge, otherwise dry land only.
+  function blocked(g, w, h, x, y, ignoreId, roadsOk, pass, on) {
+    var i, j, b, bank = false;
     if (!inGrid(x, y) || !inGrid(x + w - 1, y + h - 1)) return 'That is beyond the edge of the paper.';
-    for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) if (!owned(g, plotAt(i, j))) return 'That land is not yours yet.';
+    if (on === 'shore') {
+      if (!D().RIVER || y !== D().RIVER.y) return 'This stands in the river, against the bank.';
+      for (i = x; i < x + w; i++) if (owned(g, plotAt(i, y - 1))) bank = true;
+      if (!bank) return 'Buy the land beside the river first.';
+    } else for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) {
+      if (!owned(g, plotAt(i, j))) return 'That land is not yours yet.';
+      if (on !== 'road' && wet(i, j)) return 'That is the river.';
+    }
     for (j = y; j < y + h; j++) for (i = x; i < x + w; i++) {
       b = at(g, i, j);
       if (b && b.id !== ignoreId && !(roadsOk && isPass(b, i, j))) return 'Something already stands there.';
@@ -105,6 +114,7 @@ window.SUMI = window.SUMI || {};
     }
     return '';
   }
+  function placing(type) { return defOf(type).shore ? 'shore' : ''; }
   function touchesRoad(g, b) {
     var d = dim(b.type, b.flip), i;
     for (i = 0; i < d.w; i++) if (own(g.roads, key(b.x + i, b.y - 1)) || own(g.roads, key(b.x + i, b.y + d.h))) return true;
@@ -145,6 +155,22 @@ window.SUMI = window.SUMI || {};
       if (lv.charm > 0 && lv.radius > 0 && distance(o, b) <= lv.radius) n += lv.charm;
     });
     return Math.min(CHARM_CAP, n);
+  }
+  // Who a decoration helps, or, for a home, which decorations help it. s may be a building or one still being placed.
+  // gain = what it really adds, because a home never earns more than CHARM_CAP percent extra.
+  function reach(g, s) {
+    var def = defOf(s.type), lv = def.levels[(s.lvl || 1) - 1], home = def.cat === 'home', list = [], pct = 0;
+    if (!home && !(lv.charm > 0 && lv.radius > 0)) return null;
+    g.buildings.forEach(function (o) {
+      if (o.id === s.id) return;
+      var other = lvOf(o);
+      if (home) { if (finished(o) && other.charm > 0 && other.radius > 0 && distance(o, s) <= other.radius) { list.push({ b: o, gain: other.charm }); pct += other.charm; } return; }
+      if (defOf(o.type).cat !== 'home' || distance(s, o) > lv.radius) return;
+      var n = 0;
+      g.buildings.forEach(function (k) { if (k !== o && k.id !== s.id && finished(k)) { var q = lvOf(k); if (q.charm > 0 && q.radius > 0 && distance(k, o) <= q.radius) n += q.charm; } });
+      list.push({ b: o, gain: Math.min(CHARM_CAP, n + lv.charm) - Math.min(CHARM_CAP, n) });
+    });
+    return { home: home, radius: home ? 0 : lv.radius, charm: lv.charm || 0, list: list, pct: Math.min(CHARM_CAP, pct), cap: CHARM_CAP };
   }
   function outputOf(g, b) {
     var lv = lvOf(b, b.held || b.lvl), pct = charmPct(g, b), out = {};
@@ -500,11 +526,12 @@ window.SUMI = window.SUMI || {};
       if (isInt(p) && p >= 0 && p < perSide() * perSide() && !owned(g, p)) g.plots.push(p);
     });
 
-    var list = Array.isArray(s.buildings) ? s.buildings : S.buildings, ids = {}, late = [], top = 0;
+    var list = Array.isArray(s.buildings) ? s.buildings : S.buildings, ids = {}, late = [], top = 0, back = [];
     var gates = function (r) { return isObj(r) && typeof r.type === 'string' && !!(defOf(r.type) || {}).gate; };
     // gates go last: one saved when it was two tiles wide has to find room for a third
     list.filter(function (r) { return !gates(r); }).concat(list.filter(gates)).forEach(function (r) {
       var b = isObj(r) ? (gates(r) && !r.span ? loadOldGate(g, r, s) : loadBuilding(g, r)) : null;
+      if (!b && isObj(r)) b = washedOut(g, r, back);
       if (!b) return;
       if (isInt(r.id) && r.id > 0 && r.id < 1e9 && !ids[r.id]) { b.id = r.id; ids[b.id] = 1; top = Math.max(top, b.id); }
       else late.push(b);
@@ -515,7 +542,7 @@ window.SUMI = window.SUMI || {};
 
     if (isObj(s.roads)) for (k in s.roads) {
       var m = own(s.roads, k) && s.roads[k] && /^(\d{1,3}),(\d{1,3})$/.exec(k);
-      if (m && !blocked(g, 1, 1, +m[1], +m[2], null, true)) g.roads[key(+m[1], +m[2])] = roadKind(s.roads[k]).id;
+      if (m && !blocked(g, 1, 1, +m[1], +m[2], null, true, null, 'road')) g.roads[key(+m[1], +m[2])] = roadKind(s.roads[k]).id;
     }
     else (S.roads || []).forEach(function (r) { if (!blocked(g, 1, 1, r[0], r[1])) g.roads[key(r[0], r[1])] = 1; });
     if (!homes(g)) rescueHome(g);
@@ -538,6 +565,7 @@ window.SUMI = window.SUMI || {};
     }
     loadWander(g, s);
     loadOutings(g, s);
+    back.forEach(function (t) { g.gifts[t] = (g.gifts[t] || 0) + 1; });
     return g;
   }
 
@@ -545,9 +573,9 @@ window.SUMI = window.SUMI || {};
     var def = typeof r.type === 'string' ? defOf(r.type) : null;
     if (!def) return null;
     var size = dim(r.type, r.flip);
-    if (blocked(g, size.w, size.h, r.x, r.y)) return null;
+    if (blocked(g, size.w, size.h, r.x, r.y, null, false, null, placing(r.type))) return null;
     var b = { id: 0, type: r.type, x: r.x, y: r.y, lvl: clamp(count(r.lvl, 1), 1, def.levels.length), state: 'idle', t0: g.now, t1: g.now };
-    if (r.flip) b.flip = r.flip === true ? true : 1;
+    if (r.flip && !def.shore) b.flip = r.flip === true ? true : 1;
     if (def.gate) b.span = 1;
     var lv = lvOf(b), auto = isAuto(def, lv), works = auto || (isManual(def) && hasKeys(lv.out));
     if (works && isInt(r.held) && r.held >= 1) b.held = Math.min(r.held, b.lvl);
@@ -566,6 +594,21 @@ window.SUMI = window.SUMI || {};
       b.t0 = Math.round(clamp(r.t0, -MAX_TIME, b.t1));
     }
     return b;
+  }
+  // Something saved where the river now runs, or a dock saved on dry land: find it a place at the bank, or give the price back.
+  function washedOut(g, r, back) {
+    var def = typeof r.type === 'string' ? defOf(r.type) : null, i, x, b, k;
+    if (!def || !D().RIVER || !inGrid(r.x, r.y)) return null;
+    var size = dim(r.type, r.flip), hit = def.shore && owned(g, plotAt(r.x, r.y));
+    for (i = 0; i < size.h; i++) if (wet(r.x, r.y + i)) hit = true;
+    if (!hit) return null;
+    if (def.shore) for (i = 0; i < 2 * D().GRID; i++) {
+      x = r.x + (i % 2 ? -1 : 1) * Math.ceil(i / 2);
+      if (isInt(x) && (b = loadBuilding(g, Object.assign({}, r, { x: x, y: D().RIVER.y })))) return b;
+    }
+    if (def.gift) back.push(r.type);
+    for (k in def.cost) add(g, k, def.cost[k]);
+    return null;
   }
   // Widen an old gate where it stands, preferring the side that puts a road under its middle.
   function loadOldGate(g, r, s) {
@@ -631,7 +674,7 @@ window.SUMI = window.SUMI || {};
       if (def.gift && !g.gifts[type]) return fail(def.gift + '.');
     }
     var size = dim(type, flip);
-    why = blocked(g, size.w, size.h, x, y, ignoreId, false, passOf(type, x, y, flip)) || (ignoreId == null ? shortOf(g, def.cost) : '');
+    why = blocked(g, size.w, size.h, x, y, ignoreId, false, passOf(type, x, y, flip), placing(type)) || (ignoreId == null ? shortOf(g, def.cost) : '');
     return why ? fail(why) : { ok: true, why: '' };
   }
   function place(g, type, x, y, now, flip) {
@@ -640,7 +683,7 @@ window.SUMI = window.SUMI || {};
     // Something finishing right now may pay for it or unlock it.
     if (!c.ok) { tick(g, now); c = canPlace(g, type, x, y, null, flip); if (!c.ok) return c; } else advance(g, now);
     var b = { id: g.nextId++, type: type, x: x, y: y, lvl: 1, state: 'building', t0: 0, t1: 0 };
-    if (flip) b.flip = 1;
+    if (flip && !defOf(type).shore) b.flip = 1;
     if (defOf(type).gift) g.gifts[type]--;
     if (defOf(type).gate) b.span = 1;
     pay(g, defOf(type).cost);
@@ -658,7 +701,7 @@ window.SUMI = window.SUMI || {};
     var k = roadKind(type);
     if (inGrid(x, y) && own(g.roads, key(x, y)) && g.roads[key(x, y)] === k.id) return fail('There is already a road here.');
     if (g.level < k.unlock) return fail('Unlocks at level ' + k.unlock + '.');
-    var why = blocked(g, 1, 1, x, y, null, true) || shortOf(g, { coins: k.cost });
+    var why = blocked(g, 1, 1, x, y, null, true, null, 'road') || shortOf(g, { coins: k.cost });
     return why ? fail(why) : { ok: true, why: '' };
   }
   function setRoad(g, x, y, type) {
@@ -678,6 +721,7 @@ window.SUMI = window.SUMI || {};
   function turn(g, id) {
     var b = byId(g, id);
     if (!b) return fail('That building is gone.');
+    if (defOf(b.type).shore) return fail('It has to face the river.');
     var flip = b.flip ? 0 : 1;
     if (defOf(b.type).gate) {                       // a gate swings round the tile the road runs under
       var x = b.x + (flip ? 1 : -1), y = b.y + (flip ? -1 : 1), c = canPlace(g, b.type, x, y, id, flip);
@@ -904,7 +948,7 @@ window.SUMI = window.SUMI || {};
   window.SUMI.Sim = {
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
-    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,
+    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, wet: wet, reach: reach, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,
     sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
   };
 })();

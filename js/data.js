@@ -285,8 +285,8 @@
     /* ---------- the river trades ---------- */
     dock: {
       name: 'Fishing Dock', kanji: '釣', cat: 'work', w: 3, h: 3, auto: true, fishing: true, helper: 'fish',
-      cost: { coins: 600, wood: 6 }, buildSec: 45, unlock: 5, xp: 30, max: 1, needsRoad: true,
-      desc: 'Go fishing here yourself. A net in the shallows catches small fish on its own.',
+      cost: { coins: 600, wood: 6 }, buildSec: 45, unlock: 5, xp: 30, max: 1, needsRoad: true, shore: true,
+      desc: 'Stands in the river. Go fishing here yourself. A net in the shallows catches small fish on its own.',
       levels: [
         { out: { fry: 2 }, cycleSec: 120, cycleXp: 3, upCost: { coins: 6000, wood: 60 }, upSec: 300 },
         { out: { fry: 4 }, cycleSec: 120, cycleXp: 5 }
@@ -314,8 +314,8 @@
     },
     harbour: {
       name: 'Harbour', kanji: '港', cat: 'work', w: 3, h: 3,
-      cost: { coins: 180000, wood: 400, cloth: 80 }, buildSec: 1500, unlock: 22, xp: 1800, max: 1, needsRoad: true,
-      desc: 'A quay, a shed and a boat that comes home full.',
+      cost: { coins: 180000, wood: 400, cloth: 80 }, buildSec: 1500, unlock: 22, xp: 1800, max: 1, needsRoad: true, shore: true,
+      desc: 'Stands in the river. A quay, a shed and a boat that comes home full.',
       levels: [
         { jobs: 20, out: { fish: 24 }, cycleSec: 300, cycleXp: 44, charm: 10, radius: 4, upCost: { coins: 260000, wood: 500, cloth: 160 }, upSec: 1800 },
         { jobs: 26, out: { fish: 46 }, cycleSec: 420, cycleXp: 74, charm: 16, radius: 4 }
@@ -558,7 +558,7 @@
 
     /* the river and the road (d), beside the three older chains */
     q('d_dock', 'child', 5, null, { kind: 'build', target: 'dock', n: 1 }, { coins: 250, xp: 40 },
-      'Something Moved in the Water', 'I saw a tail! Build a Fishing Dock and we can find out whose.',
+      'Something Moved in the Water', 'I saw a tail in the river! Buy land down to the bank, then build a Fishing Dock on the water.',
       'I am going to name every single one.'),
     q('d_catch', 'child', 5, 'd_dock', { kind: 'catch', n: 3 }, { coins: 200, xp: 40 },
       'Hold Still, Hold Still', 'Tap the dock and choose Go fishing. Wait for the float to dip, then hook it. Catch 3 fish.',
@@ -730,6 +730,7 @@
     QUESTS: QUESTS,
     VISITS: VISITS,
     FESTIVAL: FESTIVAL,
+    RIVER: { y: 24, h: 4 },             // crosses the whole map just past the edge of the first one, so no older town stands in it
     FISHING: FISHING,
     TRIPS: TRIPS
   };

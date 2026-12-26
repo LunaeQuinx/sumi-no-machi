@@ -102,7 +102,7 @@ window.SUMI = window.SUMI || {};
       kids.push(el('div', 'sm-catch sm-g-' + it.grade, portrait(it, 190, 104, true), el('div', '', el('b', 'sm-fname', it.name), el('span', 'sm-grade', gr.name), el('span', 'sm-dim', S.cm + ' cm' + (!known ? '. New in your book!' : S.cm > known.best ? '. Your biggest yet!' : '')))),
         el('div', 'sm-row', button('sm-red', () => keep(false), 'Sell: ' + fmt(gr.coins) + ' coins'), button('sm-line', () => keep(true), 'Keep: +' + gr.fry + ' small fish')));
     } else {
-      const say = s === 'idle' ? S.note || 'Cast your line, then wait.' : s === 'wait' ? 'Wait for it…' : s === 'bite' ? 'Now!' : S.why;
+      const say = s === 'idle' ? S.note || 'Cast your line, then wait.' : s === 'wait' ? 'Wait for the shadow to reach your float…' : s === 'bite' ? 'Now, before the ring closes!' : S.why;
       const b = s === 'wait' || s === 'bite' ? button('sm-red sm-hook' + (s === 'bite' ? ' sm-now' : ''), pull, s === 'bite' ? 'Hook it!' : 'Hook') : button('sm-red sm-hook', cast, s === 'lost' ? 'Cast again' : 'Cast');
       kids.push(el('p', 'sm-say', say), b, el('p', 'sm-dim', rod.name + '. Small fish kept: ' + fmt(G().goods.fry || 0) + '.'));
     }
@@ -181,6 +181,17 @@ window.SUMI = window.SUMI || {};
       const rings = s === 'bite' ? 3 : 1; for (let i = 0; i < rings && fly >= 1; i++) { const q = ((t * (s === 'bite' ? 1.8 : 0.45)) + i / rings) % 1; c.strokeStyle = `rgba(255,253,244,${0.75 * (1 - q)})`; c.lineWidth = 1.6; c.beginPath(); c.ellipse(fx, fy + 4, 6 + q * (s === 'bite' ? 52 : 26), (6 + q * (s === 'bite' ? 52 : 26)) * 0.34, 0, 0, 7); c.stroke(); }
       if (s === 'bite') { c.save(); c.globalAlpha = 0.32; drawFish(c, S.fish, fx + 14, fy + 40, Math.min(150, W * 0.3), '#0f1a24', t); c.restore(); }
     }
+    // a shadow comes in from the deep and is under the float just as it bites
+    if (s === 'wait' && fly >= 1) {
+      const left = S.bite - now(), q = Math.max(0, Math.min(1, 1 - left / 3000)), e = q * q * (3 - 2 * q), far = Math.min(W * 0.44, 260);
+      if (q > 0) { c.save(); c.globalAlpha = 0.06 + 0.24 * e; drawFish(c, S.fish, fx + 14 + far * (1 - e), fy + 40 + (1 - e) * (H - fy) * 0.34 + Math.sin(t * 2.4) * 5 * (1 - e), Math.min(150, W * 0.3), '#0f1a24', t); c.restore(); }
+    }
+    // the ring closes on the float: that is how long is left to hook it
+    if (s === 'bite') {
+      const q = Math.max(0, Math.min(1, (S.end - now()) / (S.end - S.bite))), r = 20 + 58 * q;
+      for (const [w, col] of [[8, 'rgba(31,26,22,.85)'], [4.5, '#fbf5e6']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(fx, fy, r, 0, 7); c.stroke(); }
+      c.strokeStyle = 'rgba(31,26,22,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(fx, fy, 20, 0, 7); c.stroke();
+    }
     const bow = s === 'bite' ? 0.10 : 0.03, tp = [tip[0] - (s === 'bite' ? W * 0.03 : 0), tip[1] + (s === 'bite' ? H * 0.07 : 0)];
     for (const [w, col] of [[6, INK], [3.6, ['#c9b06a', '#b06a3e', '#8c2a20', '#2d2a3a'][G().fishing.rod]]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...hand); c.quadraticCurveTo(W * (0.86 + bow * 0.2), H * (0.55 - bow), ...tp); c.stroke(); }
     c.strokeStyle = night ? 'rgba(240,236,220,.7)' : 'rgba(31,26,22,.65)'; c.lineWidth = 1; c.beginPath(); c.moveTo(...tp);
@@ -188,7 +199,7 @@ window.SUMI = window.SUMI || {};
     const fl = out ? [bx, by + dip] : [tp[0] - 8 + Math.sin(m) * 4, tp[1] + 72];
     c.save(); if (out && fly >= 1) { c.beginPath(); c.rect(0, 0, W, fy + 6); c.clip(); }                // the water hides what is under it
     c.fillStyle = '#f7f0df'; c.strokeStyle = INK; c.lineWidth = 1.4; c.beginPath(); c.ellipse(fl[0], fl[1], 6, 10, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#b5321f'; c.beginPath(); c.ellipse(fl[0], fl[1], 6, 10, 0, Math.PI, 0); c.fill(); c.stroke(); c.restore();
-    if (s === 'bite') { c.fillStyle = '#b5321f'; c.strokeStyle = '#fbf5e6'; c.lineWidth = 7; c.font = '700 60px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; const y = fy - 62 + (calm ? 0 : Math.abs(Math.sin(t * 9)) * -8); c.strokeText('!', fx, y); c.fillText('!', fx, y); }
+    if (s === 'bite') { c.fillStyle = '#b5321f'; c.strokeStyle = '#fbf5e6'; c.lineWidth = 7; c.font = '700 60px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; const y = fy - 112 + (calm ? 0 : Math.abs(Math.sin(t * 9)) * -8); c.strokeText('!', fx, y); c.fillText('!', fx, y); }
   }
   function loop() { if (!E) return; raf = requestAnimationFrame(loop); sync(); paint(); }
 

@@ -494,7 +494,7 @@ window.SUMI = window.SUMI || {};
         off(skip, !!skipWhy);
       }
       const cp = Number(i.charmPct) || 0;
-      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, more = [cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : ''].filter(Boolean).join('. ');
+      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, more = [cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
       show(bonus, more); if (more) txt(bonus, more);
       if (up) {
         upWhy = i.canUpgrade ? '' : i.why || 'This cannot be upgraded right now.';
@@ -739,7 +739,7 @@ window.SUMI = window.SUMI || {};
         li('trip', 'Send a trip', 'From level 5, a free resident can visit another village and bring things home.'),
         li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
         li('pop', 'Meet travellers', 'Someone with a “!” over their head wants to ask for something. Saying no costs nothing.'),
-        li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more.'),
+        li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more. The gold area shows how far each one reaches.'),
         li('ink', 'Spend ink with care', 'Ink finishes a timer at once. It is only ever earned by playing.')),
       okBtn('Got it')] });
   }
@@ -763,7 +763,7 @@ window.SUMI = window.SUMI || {};
       const d = mode.type && defOf(mode.type), nm = d ? d.name : 'building', rk = (D().ROADS || []).find(r => r.id === mode.road), rc = rk ? rk.cost : D().ROAD_COST;
       txt(E.mT, k === 'place' ? 'Place: ' + nm : k === 'move' ? 'Move: ' + nm : k === 'road' ? 'Paint roads' : 'Erase roads');
       const bad = mode.valid === false;
-      txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? 'Good spot. Tap or drag on the town to change it.' :
+      txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? mode.note || 'Good spot. Tap or drag on the town to change it.' :
         mode.why || (k === 'road' ? 'Drag across your land.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. To remove a building, tap it and choose Remove.'));
       cls(E.mS, 'sm-warn', bad); off(E.mYes, bad); show(E.mRot, put && !!mode.turns);
     } else pump();

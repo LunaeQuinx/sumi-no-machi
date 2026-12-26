@@ -143,12 +143,13 @@ window.SUMI = window.SUMI || {};
   function route(sx, sy, b) {
     const wall = new Set();
     for (const o of g.buildings) { const d = size(o), p = Sim.passOf(o.type, o.x, o.y, o.flip); for (let x = o.x; x < o.x + d.w; x++) for (let y = o.y; y < o.y + d.h; y++) if (!p || p[0] !== x || p[1] !== y) wall.add(x + y * N); }
-    const d = size(b), goals = new Set();
+    const d = size(b), goals = new Set(), dry = (x, y) => !Sim.wet(x, y) || isRoad(x, y);
     for (let x = b.x - 1; x <= b.x + d.w; x++) for (let y = b.y - 1; y <= b.y + d.h; y++) {
       const side = (x < b.x || x >= b.x + d.w) !== (y < b.y || y >= b.y + d.h);
-      if (side && x >= 0 && y >= 0 && x < N && y < N && !wall.has(x + y * N)) goals.add(x + y * N);
+      if (side && dry(x, y) && x >= 0 && y >= 0 && x < N && y < N && !wall.has(x + y * N)) goals.add(x + y * N);
     }
     if (!goals.size) goals.add(b.x + b.y * N);
+    const R = DATA.RIVER; if (R) for (let y = R.y; y < R.y + R.h; y++) for (let x = 0; x < N; x++) if (!isRoad(x, y)) wall.add(x + y * N);   // nobody walks on water
     const start = sx + sy * N, cost = new Map([[start, 0]]), from = new Map(), open = [[0, start]], push = (c, k) => {   // a small binary heap
       let i = open.push([c, k]) - 1; while (i) { const u = (i - 1) >> 1; if (open[u][0] <= c) break; open[i] = open[u]; i = u; } open[i] = [c, k];
     }, pop = () => {
@@ -167,6 +168,15 @@ window.SUMI = window.SUMI || {};
       }
     }
     return [];
+  }
+  /* one boat keeps to the far side of the river, up and down the longest stretch without a bridge */
+  let lane = null, laneKey = '';
+  function ferry(t) {
+    const R = DATA.RIVER; if (!R) return []; const y = R.y + R.h - 1, key = Object.keys(g.roads).filter(k => k.endsWith(',' + y)).join();
+    if (!lane || key !== laneKey) { laneKey = key; lane = [0, 0]; for (let x = -5, from = -5; x <= N + 4; x++) if (x === N + 4 || isRoad(x, y)) { if (x - from > lane[1] - lane[0]) lane = [from, x]; from = x + 1; } }
+    const len = lane[1] - lane[0] - 3.4; if (len < 3) return [];
+    const u = reduced ? 0.7 : (t / 1000 * 0.28 % (len * 2)) / len, back = u > 1, x = lane[0] + 1.2 + len * (back ? 2 - u : u);
+    return [{ boat: back ? -1 : 1, x, y, tx: x, ty: y, t: 0 }];
   }
   function stepHelpers(dt) {
     const skill = Sim.helperSkill(g);
@@ -270,6 +280,7 @@ window.SUMI = window.SUMI || {};
     if (d.needsRoad && !i.onRoad) return 'noroad';
     if (d.cat === 'home') return null;
     if (!i.staffed) return 'nowork';
+    if (d.fishing) return b.state === 'busy' ? 'rod' : null;
     return b.state === 'idle' ? 'idle' : null;
   }
   // pixels of a sprite, for exact taps, and how far down its canvas the drawing really starts
@@ -294,6 +305,36 @@ window.SUMI = window.SUMI || {};
     ctx.closePath();
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.6; ctx.stroke(); }
+  }
+  /* the reach of a decoration, or the decorations round a home, while it is being placed or is selected */
+  let nearKey = '', nearIs = null;
+  function reachNow() {
+    const s = ghost || (selected && find(selected)); if (!s) { nearKey = ''; return null; }
+    const key = [s.id || 0, s.type, s.x, s.y, s.lvl || 1, s.flip ? 1 : 0, orderKey, g.buildings.reduce((n, b) => n + b.lvl * 3 + (b.state === 'building' ? 1 : 0), 0)].join();
+    if (key !== nearKey) { nearKey = key; const r = Sim.reach(g, s); nearIs = r && { s, r }; }
+    return nearIs;
+  }
+  function reachGround(n) {
+    const { s, r } = n, d = size(s);
+    if (!r.home) {
+      const a = Math.max(0, s.x - r.radius), b = Math.max(0, s.y - r.radius), e = Math.min(N, s.x + d.w + r.radius), f = Math.min(N, s.y + d.h + r.radius);
+      ctx.setLineDash([9, 6]); diamond(a, b, e - a, f - b, 'rgba(205,163,73,.24)', '#8a6a1e'); ctx.setLineDash([]);
+    }
+    for (const q of r.list) { const k = size(q.b); diamond(q.b.x, q.b.y, k.w, k.h, q.gain ? 'rgba(205,163,73,.62)' : 'rgba(120,112,98,.40)', q.gain ? '#7a5a12' : '#6b6354'); }
+  }
+  function reachSigns(n) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 13px Georgia, serif'; ctx.lineJoin = 'round';
+    for (const q of n.r.list) {
+      const text = q.gain ? '+' + q.gain + '%' : 'Full', [x, y0] = bubblePos(q.b), y = y0 + 6, w = ctx.measureText(text).width + 14;
+      ctx.fillStyle = q.gain ? '#fbf3dc' : '#e6dfd0'; ctx.strokeStyle = q.gain ? '#7a5a12' : '#6b6354'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.rect(x - w / 2, y - 10, w, 20); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = q.gain ? '#6a4a08' : '#575044'; ctx.fillText(text, x, y + 1);
+    }
+  }
+  function reachWords(s) {
+    const r = Sim.reach(g, s), n = r && r.list.length; if (!r) return '';
+    if (r.home) return n ? n + (n === 1 ? ' decoration reaches' : ' decorations reach') + ' here: +' + r.pct + '% coins.' : 'No decoration reaches here yet.';
+    const up = r.list.filter(q => q.gain).length, full = n - up;
+    return (up ? 'Helps ' + up + (up === 1 ? ' home' : ' homes') + ' here.' : full ? '' : 'No homes close enough here.') + (full ? (up ? ' ' : '') + full + (full === 1 ? ' home already has' : ' homes already have') + ' the most (+' + r.cap + '%).' : '');
   }
   function timerBar(b, t) {
     const [cx, cy] = centre(b), pct = clamp((t - b.t0) / Math.max(1, b.t1 - b.t0), 0, 1);
@@ -322,10 +363,11 @@ window.SUMI = window.SUMI || {};
       for (const p of g.plots) diamond((p % PLOTS) * DATA.PLOT, Math.floor(p / PLOTS) * DATA.PLOT, DATA.PLOT, DATA.PLOT, null, 'rgba(93,115,80,.55)');
     }
 
+    const near = titled || wash ? null : reachNow(); if (near) reachGround(near);
     // buildings with walkers threaded between them
     const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(W, H);
     const slots = order.map(() => []), first = [];
-    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), strings);
+    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), ferry(t), strings);
     for (const p of crowd) {
       let at = -1;
       const px = p.b !== undefined ? p.x : p.t < 0.5 ? p.x : p.tx, py = p.b !== undefined ? p.y : p.t < 0.5 ? p.y : p.ty;
@@ -340,6 +382,7 @@ window.SUMI = window.SUMI || {};
     }
     const walk = p => {
       if (p.b !== undefined) return Art.garland(ctx, p.a, p.b, n.fest, p.x * 3 + p.y, reduced ? 0 : t / 1000);
+      if (p.boat) { const [bx, by] = iso(p.x, p.y); return Art.drawBoat(ctx, bx, by, p.boat, reduced ? 0 : t / 1000 % 1e5); }
       const x = p.x + (p.tx - p.x) * p.t, y = p.y + (p.ty - p.y) * p.t, [wx, wy] = iso(x, y);
       if (p.fade !== undefined) ctx.globalAlpha = p.fade;
       Art.drawPerson(ctx, wx + p.side, wy, p.ph, p.kind, ((p.tx - p.x) - (p.ty - p.y) >= 0 ? 1 : -1) * (p.fade !== undefined && p.way < 0 ? -1 : 1));
@@ -372,7 +415,7 @@ window.SUMI = window.SUMI || {};
       if (b.state === 'building' || b.state === 'upgrading' || (b.state === 'busy' && selected === b.id)) timerBar(b, t);
     }
     if (!editing && !titled) for (const b of order) {
-      const k = bubbleOf(b, t);
+      const k = near && near.r.list.some(q => q.b === b) ? null : bubbleOf(b, t);   // the percentage takes the bubble's place
       if (k) { const [bx, by] = bubblePos(b); Art.drawBubble(ctx, bx, by, k, reduced ? 0 : t / 1000 + b.id * 0.7); }
     }
     if (!editing && guest && guest.path && guest.way > 0 && g.visit) {
@@ -397,6 +440,7 @@ window.SUMI = window.SUMI || {};
       diamond(ghost.x, ghost.y, d.w, d.h, ghost.ok ? 'rgba(93,115,80,.38)' : 'rgba(176,58,46,.34)', ghost.ok ? '#5d7350' : '#b03a2e');
       ctx.globalAlpha = 0.85; blit(Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0, ghost.flip), wx, wy); ctx.globalAlpha = 1;
     }
+    if (near) reachSigns(near);
     drawFloats(t);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (ascii && SUMI.ascii) SUMI.ascii(ctx, cv, W, H, n.night);
@@ -439,7 +483,8 @@ window.SUMI = window.SUMI || {};
       const i = Sim.plotInfo(g, p);
       if (i.owned || !i.adjacent) continue;
       const half = (DATA.PLOT - 1) / 2;
-      const [wx, wy] = iso((p % PLOTS) * DATA.PLOT + half, Math.floor(p / PLOTS) * DATA.PLOT + half);
+      const py = Math.floor(p / PLOTS) * DATA.PLOT, wetSign = Sim.wet(0, py);
+      const [wx, wy] = iso((p % PLOTS) * DATA.PLOT + half, py + (wetSign ? DATA.PLOT - 0.5 : half));   // the sign stands on the dry part
       const coins = typeof i.cost === 'number' ? i.cost : (i.cost && i.cost.coins) || 0;
       const label = g.level < i.level ? 'Level ' + i.level : coins.toLocaleString('en') + ' coins';
       ctx.fillStyle = 'rgba(242,236,223,.92)'; ctx.strokeStyle = 'rgba(26,23,18,.5)'; ctx.lineWidth = 1.2;
@@ -472,9 +517,10 @@ window.SUMI = window.SUMI || {};
   }
   function select(b) { selected = b ? b.id : null; UI.select(b); }
   function checkGhost() {
+    if (DATA.BUILDINGS[ghost.type].shore) ghost.y = DATA.RIVER.y;      // it slides along the bank
     const r = Sim.canPlace(g, ghost.type, ghost.x, ghost.y, ghost.id, ghost.flip);
     ghost.ok = r.ok;
-    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, turns: Art.turns(ghost.type) });
+    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, note: reachWords(ghost), turns: Art.turns(ghost.type) });
   }
   function moveGhost(sx, sy) {
     const d = size(ghost), [wx, wy] = toWorld(sx, sy);
@@ -501,7 +547,7 @@ window.SUMI = window.SUMI || {};
         if (s < score) { score = s; best = [x, y, flip]; }
       }
     }
-    return best || [clamp(cx, 0, N - def.w), clamp(cy, 0, N - def.h), 0];
+    return best || [clamp(cx, 0, N - def.w), def.shore ? DATA.RIVER.y : clamp(cy, 0, N - def.h), 0];
   }
 
   /* ---------- what the UI can ask for ---------- */
@@ -565,6 +611,7 @@ window.SUMI = window.SUMI || {};
     toggleMute: () => Snd.toggleMute(),
     rotate(id) { const r = Sim.turn(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     hire(id) { const r = Sim.hire(g, id); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
+    reachWords: id => reachWords(find(id)),
     /* fishing and trips */
     night: () => nightNow(now()).night > 0.5,
     goFishing() { if (!Sim.dockOf(g)) { UI.toast(g.buildings.some(b => DATA.BUILDINGS[b.type].fishing) ? 'The dock is still being painted.' : 'Build a Fishing Dock first. It is under Work.'); return; } select(null); UI.hold(true); Snd.init(); SUMI.Fishing.open(api); },
@@ -663,6 +710,7 @@ window.SUMI = window.SUMI || {};
         return;
       }
       if (hit.bubble === 'idle') return api.act(hit.b.id);
+      if (hit.bubble === 'rod') return api.goFishing();
       return select(hit.b);
     }
     select(null);

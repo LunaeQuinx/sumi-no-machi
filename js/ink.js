@@ -26,7 +26,7 @@ window.SUMI = window.SUMI || {};
     const o = { canvas: cv, ax: p.ax, ay: p.ay, w: p.w, h: p.h }; cache.set(key, o); return o;
   }
   /* variant: any whole number, normally the building's id; odd ones use the second drawing where there is one */
-  Art.turns = type => !!PICS[type + '.1.r'] || !!(DATA.BUILDINGS[type] || {}).gate;
+  Art.turns = type => !(DATA.BUILDINGS[type] || {}).shore && !!PICS[type + '.1.r'] || !!(DATA.BUILDINGS[type] || {}).gate;
   /* a gate is painted once; it is shifted to sit on three tiles, and mirrored when turned */
   function span(sp, key, turned) {
     const id = key + (turned ? '|m' : '|s') + sp.canvas.width, hit = cache.get(id); if (hit) return hit;
@@ -59,7 +59,7 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- lamps, in the same units as the 3D models: tiles from the middle of the footprint ---------- */
   const G = {
-    dock: l => l > 1 ? [[0.33, 0.57, 0.50]] : [], fishpond: l => l > 1 ? [[0.78, -0.80, 0.46]].concat(l > 2 ? [[-0.18, 0.78, 0.50]] : []) : [], sushi: l => [[-0.78, 0.66, 0.52], [0.76, -0.26, 0.42]].concat(l > 1 ? [[0.84, 0.66, 0.52]] : [], l > 2 ? [[-0.36, 0.27, 1.0], [0.36, 0.27, 1.0]] : []),
+    dock: l => [[0.86, -0.69, 0.42]].concat(l > 1 ? [[0.33, 0.57, 0.50]] : []), fishpond: l => l > 1 ? [[0.78, -0.80, 0.46]].concat(l > 2 ? [[-0.18, 0.78, 0.50]] : []) : [], sushi: l => [[-0.78, 0.66, 0.52], [0.76, -0.26, 0.42]].concat(l > 1 ? [[0.84, 0.66, 0.52]] : [], l > 2 ? [[-0.36, 0.27, 1.0], [0.36, 0.27, 1.0]] : []),
     bridge: () => [[0.74, -0.66, 0.44]], harbour: l => [[0.82, -0.62, 0.42]].concat(l > 1 ? [[-0.62, -0.62, 0.50], [-0.92, -0.70, 0.62]] : []),
     square: () => [].concat(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(s => [0.0875, 0.3375, 0.5875, 0.8375].map(u => { const d = 0.56 + 0.68 * u; return [s[0] * d, s[1] * d, 1.60 - 0.40 * u - 0.16 * Math.sin(u * 3.14) - 0.07]; }))),
     bigcastle: l => [[-0.42, 1.94, 0.52], [0.42, 1.94, 0.52]].concat(...Array.from({ length: l + 2 }, (_, i) => { const z = (0.685 + 0.08 * l + 0.62 * i) * 1.16, w = (0.70 - 0.092 * i) * 1.16, d = (0.60 - 0.092 * i) * 1.16 - 0.10; return [[-0.24, d, z], [0.24, d, z], [w, -0.10, z]]; })),
@@ -116,12 +116,69 @@ window.SUMI = window.SUMI || {};
     /* owned land */
     wipe(m); m.fillStyle = '#000'; m.beginPath(); for (const p of g.plots) { const x = p % N * size, y = Math.floor(p / N) * size; patch(m, x, y, x + size, y + size, 0.55); } m.fill('nonzero');
     lay('ground.land', 4.5, 'rgb(92,88,66)', 0.05);
+    river(c, t, S, box, W, H, wipe, plain);
     /* roads: a worn patch on each tile, joined to its neighbours */
     wipe(m); m.fillStyle = '#000'; m.beginPath(); let any = false;
-    for (const k in g.roads) { if (!g.roads[k]) continue; any = true; const [x, y] = k.split(',').map(Number), e = 0.10; patch(m, x + e, y + e, x + 1 - e, y + 1 - e, 0.17); if (g.roads[(x + 1) + ',' + y]) patch(m, x + 0.6, y + e, x + 1.4, y + 1 - e, 0.17); if (g.roads[x + ',' + (y + 1)]) patch(m, x + e, y + 0.6, x + 1 - e, y + 1.4, 0.17); }
+    for (const k in g.roads) { if (!g.roads[k]) continue; const [x, y] = k.split(',').map(Number), e = 0.10; if (wetRow(y)) continue; any = true; patch(m, x + e, y + e, x + 1 - e, y + 1 - e, 0.17); if (g.roads[(x + 1) + ',' + y]) patch(m, x + 0.6, y + e, x + 1.4, y + 1 - e, 0.17); if (g.roads[x + ',' + (y + 1)] && !wetRow(y + 1)) patch(m, x + e, y + 0.6, x + 1 - e, y + 1.4, 0.17); }
     m.fill('nonzero'); if (any) lay('ground.road', 1.1, 'rgb(58,48,38)', 0.085);
-    plain(c); world(c); paved(c, g.roads);
+    plain(c); world(c); paved(c, g.roads); bridges(c, g.roads);
     plain(c); c.globalAlpha = 1;
+  };
+
+  /* the river: a pale wash with a stained bank, stones, reeds and brush-drawn water. It fades out past both ends of the map */
+  const wetRow = y => !!DATA.RIVER && y >= DATA.RIVER.y && y < DATA.RIVER.y + DATA.RIVER.h;
+  function river(c, t, S, box, W, H, wipe, plain) {
+    const R = DATA.RIVER; if (!R) return; const A0 = -7, A1 = 43, y0 = R.y, y1 = R.y + R.h, top = a => y0 + 0.10 + wob(a, y0, 0.42), low = a => y1 - 0.10 + wob(a, y1, 0.42);
+    const shape = (x, g) => { x.beginPath(); for (let a = A0; a <= A1; a += 0.125) x.lineTo(...at(a, top(a) - g)); for (let a = A1; a >= A0; a -= 0.125) x.lineTo(...at(a, low(a) + g)); x.closePath(); };
+    wipe(t); t.lineCap = t.lineJoin = 'round';
+    t.fillStyle = 'rgba(112,100,74,.20)'; shape(t, 0.20); t.fill(); t.fillStyle = 'rgba(84,76,60,.34)'; shape(t, 0.08); t.fill();
+    t.fillStyle = '#a5b8b4'; shape(t, 0); t.fill(); t.save(); shape(t, 0); t.clip();
+    for (let i = 0; i < 520; i++) {                      // pools of deeper and lighter wash
+      const a = A0 + (A1 - A0) * hs(i, 11), b = y0 + R.h * hs(i, 12), o = at(a, b), r = 12 + 34 * hs(i, 13); t.save(); t.translate(o[0], o[1]); t.transform(1, 0.5, 0, 0.42, 0, 0);
+      const q = t.createRadialGradient(0, 0, 0, 0, 0, r), col = hs(i, 14) < 0.55 ? '74,104,112' : '226,232,220'; q.addColorStop(0, `rgba(${col},.15)`); q.addColorStop(1, `rgba(${col},0)`); t.fillStyle = q; t.fillRect(-r, -r, r * 2, r * 2); t.restore();
+    }
+    for (const [f, s] of [[top, 1], [low, -1]]) for (const [w, al] of [[13, 0.10], [6, 0.16], [2, 0.34]]) { t.strokeStyle = `rgba(38,48,54,${al})`; t.lineWidth = w; t.beginPath(); for (let a = A0; a <= A1; a += 0.125) t.lineTo(...at(a, f(a) + s * 0.03)); t.stroke(); }
+    for (let i = 0; i < 760; i++) {
+      const a = A0 + (A1 - A0) * hs(i, 21), b = y0 + 0.35 + (R.h - 0.7) * hs(i, 22), l = 0.35 + 1.15 * hs(i, 23), v = 0.05 + 0.05 * hs(i, 24), light = hs(i, 25) < 0.36;
+      t.strokeStyle = light ? 'rgba(250,248,238,.55)' : `rgba(34,44,52,${0.16 + 0.22 * hs(i, 26)})`; t.lineWidth = 0.6 + 0.8 * hs(i, 27); t.beginPath(); for (let k = 0; k <= 8; k++) t.lineTo(...at(a + l * k / 8, b + Math.sin(k * 0.95 + i) * v)); t.stroke();
+    }
+    t.restore();
+    for (let i = 0; i < 240; i++) {                      // stones along both banks, and reeds here and there
+      const near = i % 2, a = A0 + (A1 - A0) * hs(i, 31), o = at(a, near ? low(a) + 0.05 : top(a) - 0.03), r = 1.8 + 4.2 * Math.pow(hs(i, 32), 2);
+      if (hs(i, 33) < 0.70) { const q = 150 + Math.floor(50 * hs(i, 34)); t.fillStyle = `rgb(${q},${q - 5},${q - 17})`; t.strokeStyle = 'rgba(36,31,27,.78)'; t.lineWidth = 0.8; t.beginPath(); t.ellipse(o[0], o[1] - r * 0.3, r, r * 0.62, 0.2, 0, 7); t.fill(); t.stroke(); t.fillStyle = 'rgba(30,28,28,.20)'; t.beginPath(); t.ellipse(o[0] + r * 0.2, o[1], r * 0.75, r * 0.26, 0.2, 0, 7); t.fill(); }
+      else for (let k = 0; k < 6; k++) { const h = 7 + 9 * hs(i, 40 + k); t.strokeStyle = `rgba(${58 + 24 * hs(k, i)},70,44,.85)`; t.lineWidth = 0.9; t.beginPath(); t.moveTo(o[0] + (k - 2.5) * 1.7, o[1] + 1); t.quadraticCurveTo(o[0] + (k - 2.5) * 1.8, o[1] - h * 0.6, o[0] + (k - 2.5) * 3 + 2, o[1] - h); t.stroke(); }
+    }
+    t.globalCompositeOperation = 'destination-in'; const p = at(A0, y0 + 2), q = at(A1, y0 + 2), g = t.createLinearGradient(p[0], p[1], q[0], q[1]); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.16, '#000'); g.addColorStop(0.84, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); t.fillStyle = g; t.fillRect(box.x, box.y, box.w, box.h); t.globalCompositeOperation = 'source-over';
+    plain(c); c.globalAlpha = 1; c.drawImage(work, 0, 0);
+  }
+  /* a road over the river is a timber bridge with a low red rail */
+  function bridges(c, roads) {
+    const has = (x, y) => !!roads[x + ',' + y]; c.lineJoin = c.lineCap = 'round';
+    for (const pass of [0, 1, 2]) for (const k in roads) {
+      const [x, y] = k.split(',').map(Number); if (!wetRow(y)) continue;
+      const n = has(x, y - 1), s = has(x, y + 1), w = has(x - 1, y), e = has(x + 1, y), across = (w || e) && !(n || s), q = across ? (u, v) => at(x + u, y + v) : (u, v) => at(x + v, y + u);
+      const u0 = !across && n && !wetRow(y - 1) ? -0.30 : 0, u1 = !across && s && !wetRow(y + 1) ? 1.30 : 1, up = (p, z) => [p[0], p[1] - z];
+      if (pass === 0) { c.fillStyle = 'rgba(24,34,42,.34)'; c.beginPath(); outline(c, [q(u0, 0.10), q(u1, 0.10), q(u1, 0.94), q(u0, 0.94)].map(p => [p[0] + 5, p[1] + 7])); c.fill(); continue; }
+      if (pass === 1) {
+        const m = Math.round((u1 - u0) * 7); c.strokeStyle = 'rgba(38,28,22,.70)'; c.lineWidth = 0.8;
+        for (let i = 0; i < m; i++) { const a = u0 + (u1 - u0) * i / m, b = u0 + (u1 - u0) * (i + 1) / m, tone = Math.floor(hs(x * 7 + i, y * 5) * 34); c.fillStyle = `rgb(${138 + tone},${103 + tone},${70 + Math.floor(tone * 0.7)})`; c.beginPath(); outline(c, [q(a + 0.008, 0.08), q(b - 0.008, 0.08), q(b - 0.008, 0.92), q(a + 0.008, 0.92)]); c.fill(); c.stroke(); }
+        continue;
+      }
+      for (const v of [0.09, 0.91]) {
+        if (across ? has(x, y + (v < 0.5 ? -1 : 1)) : has(x + (v < 0.5 ? -1 : 1), y) && wetRow(y)) continue;
+        for (const [col, lw] of [['rgba(30,20,16,.92)', 3.2], ['#a13f2c', 1.7]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (const z of [9, 5]) { c.moveTo(...up(q(u0, v), z)); c.lineTo(...up(q(u1, v), z)); } for (const u of [u0 + 0.02, 0.5, u1 - 0.02]) { c.moveTo(...q(u, v)); c.lineTo(...up(q(u, v), 11)); } c.stroke(); }
+      }
+    }
+  }
+  /* a small flat boat with a ferryman, moving along the river */
+  Art.drawBoat = function (c, wx, wy, dir, t) {
+    const P = (u, v, z) => [wx + (u - v) * 32, wy + (u + v) * 16 - z], L = 0.86, bob = Math.sin(t * 1.3) * 0.8; c.save(); c.translate(0, bob); c.lineJoin = c.lineCap = 'round';
+    c.strokeStyle = 'rgba(250,248,238,.55)'; c.lineWidth = 1; for (const v of [-0.26, 0.26]) { c.beginPath(); c.moveTo(...P(dir * 0.5, v, 0)); c.quadraticCurveTo(...P(-dir * 0.4, v * 1.5, 0), ...P(-dir * 1.35, v * 2.1, 0)); c.stroke(); }
+    const hull = (z, w, l) => { const p = []; for (let i = 0; i <= 20; i++) { const u = -1 + i / 10; p.push(P(u * l, w * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 2.6))), z + 3.5 * u * u)); } for (let i = 20; i >= 0; i--) { const u = -1 + i / 10; p.push(P(u * l, -w * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 2.6))), z + 3.5 * u * u)); } c.beginPath(); outline(c, p); };
+    c.fillStyle = 'rgba(24,34,42,.32)'; c.beginPath(); c.ellipse(wx + 4, wy + 3, 30, 11, 0.42, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(30,22,18,.92)'; c.lineWidth = 1.3; c.fillStyle = '#6d5138'; hull(0, 0.15, L * 0.94); c.fill(); c.stroke(); hull(3, 0.19, L); c.fill(); hull(7, 0.21, L); c.fillStyle = '#8b6a49'; c.fill(); c.stroke(); hull(7, 0.15, L * 0.86); c.fillStyle = '#4a3728'; c.fill(); c.lineWidth = 0.8; c.stroke();
+    const b = P(dir * 0.30, 0, 7); c.fillStyle = '#b89a5e'; c.beginPath(); c.ellipse(b[0], b[1] - 3, 7, 5.4, 0, 0, 7); c.fill(); c.stroke();
+    const m = P(-dir * 0.42, 0, 5); Art.drawPerson(c, m[0], m[1], 0, 1, dir); c.strokeStyle = 'rgba(40,30,22,.95)'; c.lineWidth = 1.3; const sw = Math.sin(t * 0.9) * 4; c.beginPath(); c.moveTo(m[0] + dir * 2 + sw * 0.3, m[1] - 25); c.lineTo(m[0] - dir * 11 + sw, m[1] + 9); c.stroke(); c.restore();
   };
 
   /* stone and timber are laid over the earth, tile by tile; the dirt shows round the edges */
@@ -130,7 +187,7 @@ window.SUMI = window.SUMI || {};
     c.lineJoin = 'round';
     for (const k in roads) {
       const kind = roads[k]; if (kind !== 2 && kind !== 3) continue;
-      const [x, y] = k.split(',').map(Number), same = (i, j) => roads[i + ',' + j] === kind, w = same(x - 1, y), e = same(x + 1, y), n = same(x, y - 1), s = same(x, y + 1);
+      const [x, y] = k.split(',').map(Number); if (wetRow(y)) continue; const same = (i, j) => roads[i + ',' + j] === kind, w = same(x - 1, y), e = same(x + 1, y), n = same(x, y - 1), s = same(x, y + 1);
       const a0 = x + (w ? 0 : 0.13), a1 = x + (e ? 1 : 0.87), b0 = y + (n ? 0 : 0.13), b1 = y + (s ? 1 : 0.87);
       c.strokeStyle = 'rgba(40,34,30,.62)'; c.lineWidth = 0.8;
       if (kind === 2) {
