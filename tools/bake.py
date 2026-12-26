@@ -16,6 +16,9 @@ EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 ANGLE, SCALE, WORKERS, LIMIT = 'vulkan', 6, 3, 90
 HEAD = '/* Painted pictures of every place, made by tools/bake.js. Do not edit by hand. */\nwindow.INK_SPRITES={\n'
 
+# later additions, and how many levels each has
+NEWER = {'dock': 2, 'fishpond': 3, 'sushi': 3, 'bamboo': 1, 'maple': 2, 'wisteria': 1, 'bridge': 1, 'fox': 1, 'koinobori': 1, 'harbour': 2, 'square': 1, 'bigcastle': 3}
+
 
 def everything():
     names = ['ground.land', 'ground.road'] + [f'site.{i}' for i in range(1, 5)]
@@ -23,6 +26,9 @@ def everything():
         for l in (1, 2, 3):
             names += [f'{t}.{l}'] + ([f'{t}.{l}.b'] if t in ('machiya', 'pine', 'sakura') else [])
             names += [f'{t}.{l}.r'] if t not in ('torii', 'pine', 'sakura') else []   # turned to face the other way
+    for t, n in NEWER.items():
+        for l in range(1, n + 1):
+            names += [f'{t}.{l}'] + ([] if t in ('bamboo', 'wisteria', 'fox', 'koinobori', 'maple') else [f'{t}.{l}.r'])
     return names
 
 

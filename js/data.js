@@ -17,8 +17,8 @@
   var START = {
     coins: 150,
     ink: 5,
-    goods: { rice: 0, wood: 0, tea: 0, cloth: 0 },
-    plots: [5, 9],
+    goods: { rice: 0, wood: 0, tea: 0, cloth: 0, fish: 0, fry: 0 },
+    plots: [7, 13],
     roads: [[8, 9], [8, 10], [8, 11], [8, 12], [8, 13]],
     buildings: [
       { type: 'hut', x: 7, y: 10, state: 'ready' },   // so the very first tap already pays
@@ -30,7 +30,9 @@
     rice:  { name: 'Rice',  kanji: '米', color: '#b89a4a' },
     wood:  { name: 'Wood',  kanji: '木', color: '#8a6242' },
     tea:   { name: 'Tea',   kanji: '茶', color: '#6f8a56' },
-    cloth: { name: 'Cloth', kanji: '布', color: '#5a6f96' }
+    cloth: { name: 'Cloth', kanji: '布', color: '#5a6f96' },
+    fish:  { name: 'Fish',  kanji: '魚', color: '#4f7f86' },
+    fry:   { name: 'Small fish', kanji: '稚', color: '#7d9aa0' }   // live ones, kept until the fish pond has room
   };
 
   var BUILDINGS = {
@@ -243,6 +245,83 @@
       ]
     },
 
+    maple: {
+      name: 'Maple', kanji: '楓', cat: 'deco', w: 1, h: 1,
+      cost: { coins: 320 }, buildSec: 20, unlock: 6, xp: 10, max: 16, needsRoad: false,
+      desc: 'Red all year round. Nobody has asked it why.',
+      levels: [{ charm: 7, radius: 2, upCost: { coins: 800 }, upSec: 90 }, { charm: 10, radius: 3 }]
+    },
+    bamboo: {
+      name: 'Bamboo Grove', kanji: '竹', cat: 'deco', w: 1, h: 1,
+      cost: { coins: 280 }, buildSec: 15, unlock: 7, xp: 9, max: 16, needsRoad: false,
+      desc: 'It creaks a little when the wind is up.',
+      levels: [{ charm: 7, radius: 2 }]
+    },
+    wisteria: {
+      name: 'Wisteria Arch', kanji: '藤', cat: 'deco', w: 3, h: 1, gate: true,
+      cost: { coins: 1500, wood: 12 }, buildSec: 90, unlock: 9, xp: 35, max: 4, needsRoad: false,
+      desc: 'Flowers over the road. Stand it across a street and walk beneath.',
+      levels: [{ charm: 17, radius: 3 }]
+    },
+    bridge: {
+      name: 'Red Bridge', kanji: '橋', cat: 'deco', w: 2, h: 2,
+      cost: { coins: 2800, wood: 24 }, buildSec: 120, unlock: 10, xp: 45, max: 3, needsRoad: false,
+      desc: 'A small bridge over a smaller stream.',
+      levels: [{ charm: 22, radius: 3 }]
+    },
+    fox: {
+      name: 'Guardian Fox', kanji: '狐', cat: 'deco', w: 1, h: 1, gift: 'Sometimes brought home from the Mountain Temple',
+      cost: {}, buildSec: 5, unlock: 14, xp: 20, max: 6, needsRoad: false,
+      desc: 'A gift from the temple. It watches the street and says nothing.',
+      levels: [{ charm: 20, radius: 4 }]
+    },
+    koinobori: {
+      name: 'Carp Streamers', kanji: '鯉幟', cat: 'deco', w: 1, h: 1, gift: 'Given for each full page of the fish book',
+      cost: {}, buildSec: 5, unlock: 5, xp: 15, max: 4, needsRoad: false,
+      desc: 'Three painted carp, swimming in the wind.',
+      levels: [{ charm: 16, radius: 4 }]
+    },
+
+    /* ---------- the river trades ---------- */
+    dock: {
+      name: 'Fishing Dock', kanji: '釣', cat: 'work', w: 3, h: 3, auto: true, fishing: true, helper: 'fish',
+      cost: { coins: 600, wood: 6 }, buildSec: 45, unlock: 5, xp: 30, max: 1, needsRoad: true,
+      desc: 'Go fishing here yourself. A net in the shallows catches small fish on its own.',
+      levels: [
+        { out: { fry: 2 }, cycleSec: 120, cycleXp: 3, upCost: { coins: 6000, wood: 60 }, upSec: 300 },
+        { out: { fry: 4 }, cycleSec: 120, cycleXp: 5 }
+      ]
+    },
+    fishpond: {
+      name: 'Fish Pond', kanji: '生簀', cat: 'work', w: 2, h: 2, helper: 'fish',
+      cost: { coins: 500, wood: 4 }, buildSec: 45, unlock: 5, xp: 24, max: 3, needsRoad: true,
+      desc: 'Put small fish in, wait, and take grown ones out.',
+      levels: [
+        { jobs: 2, in: { fry: 3 }, out: { fish: 4 }, cycleSec: 120, cycleXp: 5, upCost: { coins: 2400, wood: 20 }, upSec: 180 },
+        { jobs: 3, in: { fry: 5 }, out: { fish: 7 }, cycleSec: 150, cycleXp: 8, upCost: { coins: 9000, wood: 60 }, upSec: 420 },
+        { jobs: 4, in: { fry: 8 }, out: { fish: 12 }, cycleSec: 180, cycleXp: 13 }
+      ]
+    },
+    sushi: {
+      name: 'Sushi Stall', kanji: '寿司', cat: 'shop', w: 2, h: 2,
+      cost: { coins: 1800, wood: 20 }, buildSec: 120, unlock: 7, xp: 60, max: 3, needsRoad: true,
+      desc: 'Fish, rice, and a cook who does not like to be hurried.',
+      levels: [
+        { jobs: 5, in: { fish: 4, rice: 6 }, out: { coins: 270 }, cycleSec: 150, cycleXp: 10, upCost: { coins: 6500, wood: 45 }, upSec: 300 },
+        { jobs: 7, in: { fish: 8, rice: 10 }, out: { coins: 590 }, cycleSec: 210, cycleXp: 17, upCost: { coins: 24000, wood: 90, cloth: 12 }, upSec: 700 },
+        { jobs: 9, in: { fish: 14, rice: 16, tea: 4 }, out: { coins: 1250 }, cycleSec: 300, cycleXp: 28 }
+      ]
+    },
+    harbour: {
+      name: 'Harbour', kanji: '港', cat: 'work', w: 3, h: 3,
+      cost: { coins: 180000, wood: 400, cloth: 80 }, buildSec: 1500, unlock: 22, xp: 1800, max: 1, needsRoad: true,
+      desc: 'A quay, a shed and a boat that comes home full.',
+      levels: [
+        { jobs: 20, out: { fish: 24 }, cycleSec: 300, cycleXp: 44, charm: 10, radius: 4, upCost: { coins: 260000, wood: 500, cloth: 160 }, upSec: 1800 },
+        { jobs: 26, out: { fish: 46 }, cycleSec: 420, cycleXp: 74, charm: 16, radius: 4 }
+      ]
+    },
+
     /* ---------- landmarks: charm, and ink on a free timer ---------- */
     torii: {
       name: 'Red Gate', kanji: '鳥居', cat: 'landmark', w: 3, h: 1, gate: true,   // the road runs under the middle tile
@@ -273,6 +352,22 @@
         { charm: 75, radius: 8, out: { ink: 6 }, cycleSec: 1500, cycleXp: 34 }
       ]
     },
+    bigcastle: {
+      name: 'Great Castle', kanji: '大城', cat: 'landmark', w: 4, h: 4,
+      cost: { coins: 500000, wood: 700, cloth: 300, ink: 15 }, buildSec: 2400, unlock: 25, xp: 5000, max: 1, needsRoad: true,
+      desc: 'Walls, towers and a red gate. It rises a storey at a time.',
+      levels: [
+        { charm: 130, radius: 9, out: { ink: 8 }, cycleSec: 1500, cycleXp: 80, upCost: { coins: 800000, wood: 900, cloth: 400 }, upSec: 3000 },
+        { charm: 170, radius: 10, out: { ink: 10 }, cycleSec: 1500, cycleXp: 110, upCost: { coins: 1200000, wood: 1200, cloth: 600 }, upSec: 3600 },
+        { charm: 220, radius: 12, out: { ink: 12 }, cycleSec: 1500, cycleXp: 150 }
+      ]
+    },
+    square: {
+      name: 'Festival Square', kanji: '櫓', cat: 'landmark', w: 3, h: 3,
+      cost: { coins: 900000, wood: 600, cloth: 300, ink: 15 }, buildSec: 1800, unlock: 28, xp: 6000, max: 1, needsRoad: true,
+      desc: 'A drum tower and lanterns on strings. The whole town fits, if it stands close.',
+      levels: [{ charm: 120, radius: 9, out: { ink: 6 }, cycleSec: 1200, cycleXp: 90 }]
+    },
     castle: {
       name: 'Small Castle', kanji: '城', cat: 'landmark', w: 3, h: 3,
       cost: { coins: 120000, wood: 300, cloth: 120, ink: 10 }, buildSec: 1500, unlock: 18, xp: 1500, max: 1, needsRoad: true,
@@ -288,7 +383,8 @@
   /* Total xp needed to BE level n is LEVEL_XP[n-1]. */
   var LEVEL_XP = [
     0, 60, 190, 430, 800, 1400, 2300, 3600, 5400, 7800,
-    11200, 15000, 19500, 25000, 31500, 39000, 47500, 57000, 67500, 79000
+    11200, 15000, 19500, 25000, 31500, 39000, 47500, 57000, 67500, 79000,
+    92000, 107000, 124000, 143000, 164000, 188000, 215000, 245000, 278000, 315000
   ];
 
   function LEVEL_REWARD(level) {
@@ -299,10 +395,12 @@
   /* ownedCount = plots owned now (2 at the start). Both describe the NEXT plot. */
   function plotCost(ownedCount) {
     var n = Math.max(0, (ownedCount || 0) - 2);
+    if (n > 13) return { coins: Math.round(52000 * Math.pow(1.07, n - 14) / 1000) * 1000 };   // the outer land: dear, but never out of reach
     return { coins: Math.round(250 * Math.pow(1.5, n) / 50) * 50 };
   }
   function plotLevel(ownedCount) {
-    return Math.max(3, Math.min(16, (ownedCount || 0) + 1));
+    var n = ownedCount || 0;
+    return n < 16 ? Math.max(3, n + 1) : Math.min(28, 17 + Math.floor((n - 16) / 2));
   }
 
   var CHARACTERS = {
@@ -446,8 +544,8 @@
       'Forty Costumes', 'My sister said yes before she counted. Collect 200 cloth for the players.',
       'She is asleep at the loom. Do not wake her.'),
     q('a_all', 'keeper', 17, 'a_wood2', { kind: 'plots', n: 16 }, { coins: 12000, ink: 5, xp: 1900 },
-      'The Old Edge', 'Only a little of my grandfather’s map is still blank. Buy land until all 16 plots are ours.',
-      'There. Not one blank corner left.'),
+      'The Old Edge', 'My grandfather’s map stops here. Buy land until 16 plots are ours, and we will stand on its edge.',
+      'There. And look, the land goes on.'),
     q('b_castle', 'carpenter', 18, 'b_stage', { kind: 'build', target: 'castle', n: 1 }, { coins: 20000, ink: 8, xp: 3000 },
       'Stone That Stays', 'No water will ever climb this wall. Help me build the castle, and I will rest.',
       'I said I would rest. Then I saw a crooked gate.'),
@@ -456,8 +554,128 @@
       'Listen. It is not flat any more.'),
     q('a_last', 'keeper', 19, 'a_all', { kind: 'level', n: 20 }, { coins: 30000, ink: 10, xp: 1000 },
       'The Whole Picture', 'You came with a brush and an empty page. Reach level 20 and look at it with me.',
-      'It is finished. No, it is alive, and that is better.')
+      'It is finished. No, it is alive, and that is better.'),
+
+    /* the river and the road (d), beside the three older chains */
+    q('d_dock', 'child', 5, null, { kind: 'build', target: 'dock', n: 1 }, { coins: 250, xp: 40 },
+      'Something Moved in the Water', 'I saw a tail! Build a Fishing Dock and we can find out whose.',
+      'I am going to name every single one.'),
+    q('d_catch', 'child', 5, 'd_dock', { kind: 'catch', n: 3 }, { coins: 200, xp: 40 },
+      'Hold Still, Hold Still', 'Tap the dock and choose Go fishing. Wait for the float to dip, then hook it. Catch 3 fish.',
+      'You waited so well. I did not wait at all.'),
+    q('d_pond', 'teamaster', 5, 'd_catch', { kind: 'build', target: 'fishpond', n: 1 }, { coins: 250, xp: 40 },
+      'Small Fish, Big Plans', 'Small fish are not supper yet. Build a Fish Pond and let them grow.',
+      'They already look at me as if I owe them breakfast.'),
+    q('d_trip', 'keeper', 5, 'd_pond', { kind: 'trip', n: 1 }, { coins: 300, xp: 50 },
+      'The Road Goes Both Ways', 'Travellers come to us. Tap Trips and send someone to see where they come from.',
+      'Back safe, with mud to the knee. A good trip.'),
+    q('d_sushi', 'teamaster', 7, 'd_trip', { kind: 'build', target: 'sushi', n: 1 }, { coins: 500, ink: 1, xp: 80 },
+      'Rice Under, Fish Over', 'A cook is asking about our river. Build a Sushi Stall for him.',
+      'He tasted one, nodded, and unpacked his knives.'),
+    q('d_book', 'child', 8, 'd_sushi', { kind: 'book', n: 10 }, { coins: 700, ink: 2, xp: 110 },
+      'Ten Different Tails', 'My fish book is mostly empty pages. Find 10 kinds of fish.',
+      'Page one is full of drawings. And a little water.'),
+    q('d_trips', 'keeper', 9, 'd_book', { kind: 'trip', n: 6 }, { coins: 1200, ink: 2, xp: 160 },
+      'Known on the Road', 'Let the other villages learn our name again. Bring home 6 trips.',
+      'They leave a lamp lit for us now, over the pass.'),
+    q('d_book2', 'child', 12, 'd_trips', { kind: 'book', n: 20 }, { coins: 3000, ink: 4, xp: 500 },
+      'Twenty Different Tails', 'The rare ones come to a better rod. Find 20 kinds of fish.',
+      'I showed it to the ferryman. He said a word I may not repeat.'),
+
+    /* the wider land: levels 21 to 30 */
+    q('e_land', 'keeper', 21, 'a_last', { kind: 'plots', n: 20 }, { coins: 40000, ink: 6, xp: 4000 },
+      'Past the Edge of the Map', 'My grandfather stopped drawing here. We need not. Grow to 20 plots.',
+      'I have bought new paper. A great deal of it.'),
+    q('e_harbour', 'carpenter', 22, 'e_land', { kind: 'build', target: 'harbour', n: 1 }, { coins: 60000, ink: 6, xp: 5000 },
+      'A Door on the Water', 'The flood came by water. Let good things come that way for once. Build the Harbour.',
+      'First boat in, and it was full. I may have shouted.'),
+    q('e_charm', 'monk', 23, 'e_harbour', { kind: 'charm', n: 850 }, { coins: 60000, ink: 8, xp: 6000 },
+      'A Quiet Kind of Wealth', 'Count the trees, not the coins. Bring the town to 850 charm.',
+      'I sat down to count and forgot to. Excellent.'),
+    q('e_castle', 'carpenter', 25, 'e_charm', { kind: 'build', target: 'bigcastle', n: 1 }, { coins: 100000, ink: 12, xp: 9000 },
+      'The Great Castle', 'One more. The big one. I have drawn it every night since the water left.',
+      'Now I will rest. No, truly. Well. After lunch.'),
+    q('e_book', 'child', 26, 'e_castle', { kind: 'book', n: 27 }, { coins: 80000, ink: 10, xp: 9000 },
+      'The Ones Nobody Believes', 'There are fish in the stories that are in the river too. Find 27 kinds.',
+      'I believed you. I want that written down.'),
+    q('e_square', 'keeper', 28, 'e_book', { kind: 'build', target: 'square', n: 1 }, { coins: 150000, ink: 12, xp: 12000 },
+      'Somewhere to Dance', 'A town needs one place with nothing to sell. Build the Festival Square.',
+      'I danced. Nobody is to mention it.'),
+    q('e_last', 'keeper', 29, 'e_square', { kind: 'level', n: 30 }, { coins: 300000, ink: 20, xp: 1000 },
+      'The Lamp Goes On', 'I lit this lamp for a town that was gone. Reach level 30, and carry it a while.',
+      'It is yours now. I will just walk behind, and look at everything.')
   ];
+
+  /* ---------- fishing ----------
+   * odds are for common, uncommon, rare, legendary. windowMs = how long the float stays down.
+   * look: body depth, back, belly, pattern, pattern colour, shape (js/fishing.js draws from it). */
+  function f(id, name, kanji, grade, lo, hi, look, when) { var o = { id: id, name: name, kanji: kanji, grade: grade, cm: [lo, hi], look: look }; for (var k in when) o[k] = when[k]; return o; }
+  var FISHING = {
+    price: 18,                          // what one grown fish from the pond sells for
+    grades: {
+      common:    { name: 'Common',    coins: 10,   fry: 1,  xp: 3,  windowMs: 1300, page: { coins: 1500, ink: 3 } },
+      uncommon:  { name: 'Uncommon',  coins: 40,   fry: 3,  xp: 6,  windowMs: 1050, page: { coins: 4000, ink: 5 } },
+      rare:      { name: 'Rare',      coins: 200,  fry: 8,  xp: 15, windowMs: 850,  page: { coins: 15000, ink: 8 } },
+      legendary: { name: 'Legendary', coins: 2000, fry: 30, xp: 80, windowMs: 650,  page: { coins: 60000, ink: 20 } }
+    },
+    rods: [
+      { name: 'Bamboo rod',  kanji: '竹', cost: 0,     unlock: 1,  odds: [80, 18, 2, 0],      desc: 'Cut from the grove. It has always been here.' },
+      { name: 'Cedar rod',   kanji: '杉', cost: 800,   unlock: 5,  odds: [70, 23, 6.5, 0.5],  desc: 'Straight and springy.' },
+      { name: 'Lacquer rod', kanji: '漆', cost: 5000,  unlock: 9,  odds: [58, 28, 12, 2],     desc: 'Black and red, and light in the hand.' },
+      { name: 'Master’s rod', kanji: '匠', cost: 25000, unlock: 14, odds: [45, 32, 18, 5],    desc: 'It knows before you do.' }
+    ],
+    fish: [
+      f('medaka', 'Medaka', '目高', 'common', 2, 4, [0.24, '#8a8a63', '#ece4c8', '', '', 'small']),
+      f('dojo', 'Dojo loach', '泥鰌', 'common', 8, 18, [0.13, '#6d5a3c', '#dcc999', 'spots', '#4a3c28', 'eel whisker']),
+      f('funa', 'Funa', '鮒', 'common', 10, 28, [0.40, '#5f5a45', '#d9cfa8', 'scales', '#4a4534', '']),
+      f('oikawa', 'Oikawa', '追河', 'common', 9, 17, [0.26, '#4f7c80', '#f0d9c4', 'bars', '#c96b4c', 'longfin']),
+      f('moroko', 'Moroko', '諸子', 'common', 6, 13, [0.22, '#7f7551', '#eee3c2', 'stripe', '#4b4a3c', '']),
+      f('tanago', 'Tanago', '鱮', 'common', 5, 10, [0.42, '#5a7089', '#e8c5bd', 'stripe', '#3f8a8c', '']),
+      f('kawamutsu', 'Kawamutsu', '河鯥', 'common', 9, 18, [0.26, '#7b6a3b', '#f0dfb0', 'stripe', '#2f3950', '']),
+      f('ugui', 'Ugui', '石斑魚', 'common', 14, 36, [0.24, '#53595a', '#ece6d6', 'stripe', '#b5523a', '']),
+      f('wakasagi', 'Wakasagi', '公魚', 'common', 6, 14, [0.18, '#8b9a92', '#f4f0e2', 'stripe', '#c3cdc8', 'small']),
+      f('donko', 'Donko', '鈍甲', 'common', 8, 22, [0.30, '#4b3d2d', '#a58c62', 'patch', '#2d241b', 'round bighead']),
+      f('kamatsuka', 'Kamatsuka', '鎌柄', 'common', 10, 20, [0.18, '#a08a5c', '#efe2bd', 'spots', '#5d4f35', 'whisker']),
+      f('yoshinobori', 'River goby', '葦登', 'common', 4, 9, [0.24, '#8a7347', '#e9d9ae', 'spots', '#a2493a', 'round bighead']),
+      f('ayu', 'Ayu', '鮎', 'uncommon', 14, 28, [0.24, '#66753f', '#f2e7b8', 'cheek', '#e0b23c', '']),
+      f('namazu', 'Catfish', '鯰', 'uncommon', 30, 68, [0.27, '#3b3833', '#b9ad92', 'patch', '#28251f', 'eel whisker bighead']),
+      f('koi', 'Koi', '鯉', 'uncommon', 30, 75, [0.34, '#6b5a38', '#dbc68e', 'scales', '#4a3d25', 'whisker']),
+      f('iwana', 'Iwana', '岩魚', 'uncommon', 18, 42, [0.25, '#4c5a48', '#e5c08c', 'dots', '#f3ecd2', '']),
+      f('yamame', 'Yamame', '山女魚', 'uncommon', 16, 32, [0.28, '#6a7a5e', '#f3e6cc', 'bars', '#4a5a70', '']),
+      f('nijimasu', 'Rainbow trout', '虹鱒', 'uncommon', 22, 55, [0.28, '#56694f', '#ecdfcb', 'rainbow', '#c65a5c', '']),
+      f('unagi', 'Eel', '鰻', 'uncommon', 40, 95, [0.09, '#34362c', '#cfc39a', '', '', 'eel']),
+      f('hera', 'Hera carp', '箆鮒', 'uncommon', 22, 48, [0.48, '#6f7774', '#efe9d6', 'scales', '#565d5b', '']),
+      f('amago', 'Amago', '天魚', 'rare', 18, 34, [0.28, '#61705a', '#f5e6cb', 'amago', '#c2402f', '']),
+      f('biwamasu', 'Biwa trout', '琵琶鱒', 'rare', 30, 62, [0.28, '#53708c', '#f2ece0', 'dots', '#33455a', '']),
+      f('sakuramasu', 'Cherry salmon', '桜鱒', 'rare', 35, 68, [0.30, '#7a6470', '#f4d3cd', 'bars', '#d0788a', '']),
+      f('akame', 'Akame', '赤目', 'rare', 50, 125, [0.40, '#5d6266', '#e6e2d4', 'scales', '#474c50', 'redeye']),
+      f('itou', 'Giant huchen', '伊富', 'rare', 70, 150, [0.22, '#6b5546', '#e7c8a4', 'dots', '#33271f', '']),
+      f('kinkoi', 'Golden koi', '黄金', 'rare', 40, 85, [0.34, '#c8942c', '#f6dc8e', 'scales', '#a5701c', 'whisker']),
+      f('sumikoi', 'Ink Koi', '墨鯉', 'legendary', 60, 110, [0.34, '#15120f', '#3a342c', 'brush', '#f3ead6', 'whisker long']),
+      f('tsukikoi', 'Moon Carp', '月鯉', 'legendary', 60, 105, [0.36, '#a9b4c4', '#fbfaf2', 'glow', '#e9eefc', 'whisker long'], { night: 1, hint: 'Only at night' }),
+      f('chochin', 'Lantern Fish', '提灯魚', 'legendary', 45, 80, [0.50, '#a2321f', '#f3c069', 'glow', '#ffd98a', 'round long'], { fest: 1, hint: 'Only during the Lantern festival' }),
+      f('ryu', 'River Dragon', '川龍', 'legendary', 180, 420, [0.12, '#2f5f59', '#e0d08e', 'scales', '#1e3f3b', 'eel whisker long mane'], { night: 1, rod: 3, hint: 'At night, with the Master’s rod' })
+    ]
+  };
+
+  /* ---------- trips: a free villager goes, waits out the road, and comes home with something ----------
+   * risk = chance of trouble. Nobody is ever lost; they only bring home less. */
+  var TRIPS = {
+    unlock: 5, parties: [5, 10, 18],    // the levels at which one more villager may be away at once
+    people: [{ name: 'Haru', kind: 0 }, { name: 'Kenta', kind: 1 }, { name: 'Mio', kind: 3 }, { name: 'Sota', kind: 2 }, { name: 'Yui', kind: 0 }, { name: 'Riku', kind: 4 }],
+    places: [
+      { id: 'fishers', name: 'Fishing Village', kanji: '漁村', unlock: 5, sec: 300, risk: 0.10, xp: 12, gain: { coins: 120, rice: 10, fry: 6 }, poor: { coins: 30, fry: 2 },
+        text: 'Nets on every fence. They trade kindly.', good: ['They filled my basket and would not let me carry it myself.', 'I helped pull one net. They paid me for ten.'], bad: ['It rained the whole way. The rice did not like it.', 'The boats stayed in. I came home with small ones.'] },
+      { id: 'forest', name: 'Forest Village', kanji: '森村', unlock: 8, sec: 1800, risk: 0.18, xp: 40, gain: { coins: 350, wood: 30, tea: 14 }, poor: { coins: 80, wood: 8 },
+        text: 'Cedar smoke and steep paths.', good: ['They let me choose the straightest logs.', 'I was given tea at four houses. I ran home.'], bad: ['A tree lay over the path, and it was not a small tree.', 'I lost an hour to a very confident goat.'] },
+      { id: 'weavers', name: 'Weavers’ Town', kanji: '織町', unlock: 11, sec: 3600, risk: 0.24, xp: 80, gain: { coins: 1200, cloth: 16 }, poor: { coins: 350, cloth: 3 },
+        text: 'You hear the looms before you see the roofs.', good: ['They liked our story, so they rounded up.', 'Look at this blue. Look at it by the window.'], bad: ['Bandits at the ford. I gave them my lunch and half the cloth.', 'Market day was yesterday. It is always yesterday.'] },
+      { id: 'temple', name: 'Mountain Temple', kanji: '山寺', unlock: 14, sec: 7200, risk: 0.30, xp: 140, gain: { coins: 1500, ink: 4 }, poor: { coins: 300, ink: 1 }, gift: ['fox', 0.35],
+        text: 'Two thousand steps. The monks make ink from pine smoke.', good: ['I stopped counting the steps. That was the lesson, they said.', 'They ground the ink while I slept.'], bad: ['The bridge was washed out. I waved to them from this side.', 'Snow at the gate. In this month!'] },
+      { id: 'port', name: 'Southern Port', kanji: '南港', unlock: 18, sec: 14400, risk: 0.35, xp: 260, gain: { coins: 7000, fish: 30, cloth: 26, ink: 2 }, poor: { coins: 1800, fish: 8 },
+        text: 'Ships from places nobody can spell.', good: ['I sold everything twice. I am still not sure how.', 'A captain gave me cloth for a song. A bad song.'], bad: ['A storm held every ship outside the bay.', 'I was seasick, and I was standing on the quay.'] }
+    ]
+  };
 
   /* Travellers. They walk in along the road, ask for one small thing, and go again if the answer is no.
    * kind = which figure walks (Art.drawPerson). {n} and {good} are filled in from the request.
@@ -468,14 +686,15 @@
       rice:  { from: 'paddy',    base: 5, perLevel: 1.6, value: 10 },
       wood:  { from: 'woodyard', base: 3, perLevel: 1.3, value: 22 },
       tea:   { from: 'teafield', base: 3, perLevel: 1.2, value: 24 },
-      cloth: { from: 'weaver',   base: 1, perLevel: 0.6, value: 85 }
+      cloth: { from: 'weaver',   base: 1, perLevel: 0.6, value: 85 },
+      fish:  { from: 'fishpond', base: 3, perLevel: 0.9, value: 28 }
     },
     people: [
-      { id: 'ferry',   name: 'Oren Takase',  role: 'Ferryman',        kind: 1, rice: 'Six hungry passengers and an empty pot. Could you spare {n} rice?', wood: 'My boat found a rock. {n} wood would get me home.', tea: 'It is cold on the water. {n} tea would warm the whole boat.', cloth: 'My sail is more hole than sail. Have you {n} cloth?', thanks: 'Then I can cross before dark. Thank you.' },
-      { id: 'umbrella', name: 'Shino Aoyagi', role: 'Umbrella maker', kind: 0, rice: 'I walked further than I packed for. May I buy {n} rice?', wood: 'Handles, always handles. Could you part with {n} wood?', tea: 'The oil smell never leaves my hands. {n} tea might help.', cloth: 'I am trying cloth instead of paper. Just {n} cloth?', thanks: 'If it rains on you this week, blame someone else.' },
-      { id: 'pedlar',  name: 'Kihei Munakata', role: 'Pedlar',        kind: 2, rice: 'The next village had a poor year. I would carry {n} rice to them.', wood: 'Both my baskets need new poles. {n} wood, if you have it?', tea: 'People over the pass ask for your tea by name. Sell me {n}?', cloth: 'I promised someone a wedding robe. I need {n} cloth.', thanks: 'My baskets are heavy and I am not complaining.' },
-      { id: 'runner',  name: 'Tama',         role: 'Message runner',  kind: 3, rice: 'Grandmother says {n} rice, please, and not to eat it on the way.', wood: 'We are building a kite tower! It only needs {n} wood.', tea: 'I have to bring {n} tea and I am not allowed to spill it.', cloth: 'It is for the longest kite tail ever. {n} cloth?', thanks: 'I will run all the way back!' },
-      { id: 'mapper',  name: 'Old Yasu',     role: 'Map maker',       kind: 4, rice: 'Drawing mountains makes one hungry. {n} rice for an old man?', wood: 'My map case fell in a stream. {n} wood would mend it.', tea: 'My eyes close by noon. {n} tea and I can finish the coast.', cloth: 'Paper tears. I would like to draw on {n} cloth.', thanks: 'I will draw your town a little larger than it is.' }
+      { id: 'ferry',   name: 'Oren Takase',  role: 'Ferryman',        kind: 1, rice: 'Six hungry passengers and an empty pot. Could you spare {n} rice?', wood: 'My boat found a rock. {n} wood would get me home.', tea: 'It is cold on the water. {n} tea would warm the whole boat.', cloth: 'My sail is more hole than sail. Have you {n} cloth?', fish: 'A ferryman with no fish. Laugh, then sell me {n}?', thanks: 'Then I can cross before dark. Thank you.' },
+      { id: 'umbrella', name: 'Shino Aoyagi', role: 'Umbrella maker', kind: 0, rice: 'I walked further than I packed for. May I buy {n} rice?', wood: 'Handles, always handles. Could you part with {n} wood?', tea: 'The oil smell never leaves my hands. {n} tea might help.', cloth: 'I am trying cloth instead of paper. Just {n} cloth?', fish: 'I have eaten nothing but dumplings since the pass. {n} fish, please.', thanks: 'If it rains on you this week, blame someone else.' },
+      { id: 'pedlar',  name: 'Kihei Munakata', role: 'Pedlar',        kind: 2, rice: 'The next village had a poor year. I would carry {n} rice to them.', wood: 'Both my baskets need new poles. {n} wood, if you have it?', tea: 'People over the pass ask for your tea by name. Sell me {n}?', cloth: 'I promised someone a wedding robe. I need {n} cloth.', fish: 'They have no river over the pass. {n} fish, and I will walk fast.', thanks: 'My baskets are heavy and I am not complaining.' },
+      { id: 'runner',  name: 'Tama',         role: 'Message runner',  kind: 3, rice: 'Grandmother says {n} rice, please, and not to eat it on the way.', wood: 'We are building a kite tower! It only needs {n} wood.', tea: 'I have to bring {n} tea and I am not allowed to spill it.', cloth: 'It is for the longest kite tail ever. {n} cloth?', fish: 'We need {n} fish. One is for a cat, but do not say so.', thanks: 'I will run all the way back!' },
+      { id: 'mapper',  name: 'Old Yasu',     role: 'Map maker',       kind: 4, rice: 'Drawing mountains makes one hungry. {n} rice for an old man?', wood: 'My map case fell in a stream. {n} wood would mend it.', tea: 'My eyes close by noon. {n} tea and I can finish the coast.', cloth: 'Paper tears. I would like to draw on {n} cloth.', fish: 'I draw rivers all day and never taste them. {n} fish?', thanks: 'I will draw your town a little larger than it is.' }
     ]
   };
 
@@ -483,12 +702,13 @@
   var FESTIVAL = { unlock: 5, firstSec: 600, everySec: 2400, lastSec: 180, homePct: 50 };
 
   window.SUMI.DATA = {
-    GRID: 24,
+    GRID: 36,
     PLOT: 6,
     ROAD_COST: ROAD_COST,
     // villagers sent to do the tapping. Each needs one free resident, and only works while the game is open.
     HELPERS: [
       { id: 'home', name: 'Coin runner', unlock: 3, kind: 0, desc: 'Collects coins from homes.' },
+      { id: 'fish', name: 'Fisher', unlock: 5, kind: 4, desc: 'Empties the net at the dock and tends the fish pond. Common fish only: the rare ones are yours to catch.' },
       { id: 'work', name: 'Field hand', unlock: 4, kind: 2, desc: 'Collects from farms and workshops, then starts them again.' },
       { id: 'shop', name: 'Shop hand', unlock: 6, kind: 1, desc: 'Collects from shops and restocks them, using your goods.' }
     ],
@@ -509,6 +729,8 @@
     CHARACTERS: CHARACTERS,
     QUESTS: QUESTS,
     VISITS: VISITS,
-    FESTIVAL: FESTIVAL
+    FESTIVAL: FESTIVAL,
+    FISHING: FISHING,
+    TRIPS: TRIPS
   };
 })();

@@ -143,3 +143,13 @@ This folder is a separate version of the game with its own save (`sumi-no-machi-
 - **Lessons**: errands 1 to 8, `tour` 9 = finished.
 - **Sound**: two sliders, `sumi-vol-sfx` and `sumi-vol-amb`.
 - One tap on a ready building also collects the same kind close by.- **Title screen** (`js/title.js`, `SUMI.Title.show(root, o)`): shown on every load. `main.js` draws the night town behind it; `api.toTitle()` returns to it.
+
+### Added: bigger map, fishing, trips
+These replace the older numbers above.
+- Grid is 36x36, 36 plots, start plots 7 and 13. A save without `grid` is from the 24x24 map; `load` renumbers its plots.
+- Goods also have `fish` and `fry` (small live fish, not shown in the top bar).
+- Building fields: `gate` (3x1, its middle tile stays open for a road), `auto` (works by itself, never needs a start), `helper` (which helper serves it when that is not its `cat`), `gift` (cannot be bought, uses `g.gifts[type]`; removing it returns the gift), `fishing` (opens the fishing screen).
+- `DATA.FISHING` (grades, rods, fish) and `DATA.TRIPS` (places, people, parties).
+- `Sim.cast(g, night)`, `land(g, keep, now)`, `letGo`, `buyRod`, `sellFish`; state in `g.fishing {rod, book, pages}` and `g.line` (not saved). `js/fishing.js` (`SUMI.Fishing`) owns the waiting, hooking and drawing.
+- `Sim.sendTrip(g, id, now)`, `claimTrip`, `tripInfo`; state in `g.trips`. The outcome is decided on leaving, so reloading does not change it. A person away counts as busy. Event `trip` fires once when they are home.
+- Quest kinds `catch` (fish caught), `book` (kinds found), `trip` (trips brought home).

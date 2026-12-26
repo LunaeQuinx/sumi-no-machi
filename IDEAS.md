@@ -7,18 +7,20 @@
 3. Genbei introduces the game to new players.
 4. Four new buildings and 13 new quests, up to level 20.
 5. Lantern festival.
-6. Link picture, title and short description. **Still to do when the web address is known:** fill it in near the top of `index.html`.
+6. Link picture, title and short description.
 
 7. Longer story, village name, helpers, road kinds, rotate, volume sliders, save backup.
+8. Rotate before building, helpers walk round buildings and speed up with level, Red Gate stands over the road.
+9. Bigger map: 36x36 (was 24x24). Old towns are converted when they load.
+10. Fishing: dock, fish pond, sushi stall, 4 rods, 30 fish, fish book, Fisher helper.
+11. Trips (the expedition idea): five made-up villages, 5 minutes to 4 hours.
+12. Levels 21 to 30, Harbour, Great Castle, Festival Square, and decorations: maple, bamboo, wisteria arch, red bridge, guardian fox, carp streamers.
 
 ## Open
 
-- **Fishing** (agreed, not built): fishing dock, cast, wait, tap to hook; new fish pond where small fish grow (the Carp Pond stays decoration); sell grown fish or use fish + rice at a new sushi stall. A helper catches common fish only. Fish catalog fills from the player's own catches. 30 fish: 12 common, 8 uncommon, 6 rare, 4 legendary. Rods bought with game coins, better rods raise rare chances. No server.
-  - Fish: common (about 10 coins) Medaka, Dojo loach, Funa, Oikawa, Moroko, Tanago, Kawamutsu, Ugui, Wakasagi, Donko, Kamatsuka, River goby; uncommon (40) Ayu, Catfish, Koi, Iwana, Yamame, Rainbow trout, Eel, Hera carp; rare (200) Amago, Biwa trout, Cherry salmon, Akame, Giant huchen, Golden koi; legendary (2000) Ink Koi, Moon Carp (night), Lantern Fish (festival), River Dragon (night, Master rod).
-  - Rods, price/level/chances common-uncommon-rare-legendary: Bamboo free 80-18-2-0; Cedar 800/5 70-23-6.5-0.5; Lacquer 5000/9 58-28-12-2; Master 25000/14 45-32-18-5.
-- **Expedition** mini game (agreed, not built): send a free villager to a made-up village; after a wait they bring back coins or goods, sometimes less if there was trouble. No server.
-- **Fixes the owner asked for** (not started): rotate before building; helpers walk around buildings; faster helpers that improve with town level; Red Gate lines up with the road.
-- **More decorations and levels** (asked, details not agreed, not built): suggested a big castle (today only Small Castle, level 18), levels 21 to 30, and new decorations.
+- Not agreed yet: night thieves and guards, raids, side quests with choices, daily requests, returning travellers, find-it-in-town, brush writing.
+- Late levels (21 to 30) are balanced by arithmetic only, nobody has played them through.
+
 - Live at https://sumi-no-machi.vercel.app (since 2026-12-26).
 - Music: the file the owner supplied is someone else's track, so it is not used.
 

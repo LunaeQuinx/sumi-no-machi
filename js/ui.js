@@ -9,7 +9,7 @@ window.SUMI = window.SUMI || {};
   const E = {};                       // long-lived elements
   const D = () => SUMI.DATA || {};
   const defOf = id => (D().BUILDINGS || {})[id] || null;
-  const GOODS = ['rice', 'wood', 'tea', 'cloth'];
+  const GOODS = ['rice', 'wood', 'tea', 'cloth', 'fish'];
   const CATS = [['road', 'Roads'], ['home', 'Homes'], ['work', 'Work'], ['shop', 'Shops'], ['deco', 'Decor'], ['landmark', 'Landmarks']];
   const catOf = d => { const c = String(d.cat || ''); return /^home/.test(c) ? 'home' : c; };
 
@@ -25,6 +25,9 @@ window.SUMI = window.SUMI || {};
     wood: S('<circle cx="7" cy="14" r="4"/><path d="M7 10h11a4 4 0 0 1 0 8H7M7 14h.010"/>'),
     tea: S('<path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 11h2a2 2 0 0 1 0 5h-2M8 3v3M13 3v3"/>'),
     cloth: S('<path d="M5 4h14v13H5zM5 8h14M5 17l2 4 2.500-4 2.500 4 2.500-4 2.500 4 2-4"/>'),
+    fish: S('<path d="M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l4-4v8zM8 11h.01"/>'),
+    fry: S('<path d="M3 8c3-3 7-3 9 0-2 3-6 3-9 0zM12 8l3-2v4zM9 17c3-3 7-3 9 0-2 3-6 3-9 0zM18 17l3-2v4z"/>'),
+    trip: S('<path d="M7 21l3-7M17 21l-3-7M12 8v6M3 8c4-1 7-3 9-5 2 2 5 4 9 5zM20 11v10"/>'),
     build: S('<path d="M2 11c4-1 7-4 10-7 3 3 6 6 10 7M5 11v9h14v-9M10 20v-5h4v5"/>'),
     road: S('<path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/>'),
     erase: S('<path d="M9 20l-6-6L14 3l7 7-10 10zM8 9l7 7M9 20h12"/>'),
@@ -158,6 +161,9 @@ window.SUMI = window.SUMI || {};
       case 'plots': return 'Own ' + n.n + ' plots of land';
       case 'upgrade': return 'Upgrade ' + (d ? d.name : 'any building') + (n.n > 1 ? ' ' + n.n + ' times' : '');
       case 'charm': return 'Reach ' + n.n + ' charm in total';
+      case 'catch': return 'Catch ' + n.n + ' fish yourself';
+      case 'book': return 'Find ' + n.n + ' kinds of fish';
+      case 'trip': return n.n > 1 ? 'Bring home ' + n.n + ' trips' : 'Send a villager on a trip and welcome them back';
     }
     return q.title;
   }
@@ -367,9 +373,11 @@ window.SUMI = window.SUMI || {};
     return { id, el, update() {
       const locked = G.level < (d.unlock || 1);
       const count = d.max ? G.buildings.filter(b => b.type === id).length : 0;
-      reason = locked ? 'Unlocks at level ' + d.unlock : d.max && count >= d.max ? 'You have the most allowed (' + d.max + ')' : lack(d.cost, G);
-      txt(wt, reason); show(why, reason); show(lockI, locked);
-      off(el, !!reason); cls(el, 'sm-locked', locked); cost.update(G);
+      const box = d.gift ? (G.gifts || {})[id] || 0 : 0;
+      if (d.gift) txt(cost.el, box ? 'You have ' + box : 'A gift');
+      reason = d.gift && !box ? d.gift : locked ? 'Unlocks at level ' + d.unlock : d.max && count >= d.max ? 'You have the most allowed (' + d.max + ')' : lack(d.cost, G);
+      txt(wt, reason); show(why, reason); show(lockI, locked || (d.gift && !box));
+      off(el, !!reason); cls(el, 'sm-locked', locked || (d.gift && !box)); cost.update(G);
     } };
   }
 
@@ -410,7 +418,7 @@ window.SUMI = window.SUMI || {};
   function buildCard(b) {
     const d = defOf(b.type) || { name: b.type, levels: [{}] }, id = b.id, lvls = d.levels || [{}];
     const lv = lvls[b.lvl - 1] || lvls[0] || {}, next = lvls[b.lvl];
-    const manual = /^(work|shop)$/.test(catOf(d)), makes = pairs(lv.out).length > 0;
+    const manual = /^(work|shop)$/.test(catOf(d)) && !d.auto, makes = pairs(lv.out).length > 0;
     const status = h('p', 'sm-status'), warn = h('p', 'sm-warnline');
     const mainT = h('span'), fill = h('span', 'sm-fill');
     let mainWhy = '', upWhy = '', skipWhy = '', skipAt = 0, was = '';
@@ -443,13 +451,13 @@ window.SUMI = window.SUMI || {};
     const rm = btn('sm-line', () => ask(true), 'Remove');
     const turns = SUMI.Art.turns && SUMI.Art.turns(b.type);
     const foot = h('div', 'sm-row', btn('sm-line', () => { tell(api.startMove(id)); }, 'Move'), ...(turns ? [btn('sm-line', () => { tell(api.rotate(id)); }, 'Rotate')] : []), rm);
-    const sure = h('div', 'sm-sure', h('p', '', 'Remove this ' + d.name + '? ' + (refund ? 'You get ' + fmt(refund) + ' coins back.' : 'Nothing is refunded.')), h('div', 'sm-row', yes, keep));
+    const sure = h('div', 'sm-sure', h('p', '', 'Remove this ' + d.name + '? ' + (d.gift ? 'It goes back in its box.' : refund ? 'You get ' + fmt(refund) + ' coins back.' : 'Nothing is refunded.')), h('div', 'sm-row', yes, keep));
     sure.hidden = true;
     function ask(on) { show(sure, on); show(foot, !on); (on ? keep : rm).focus({ preventScroll: true }); if (on) sure.scrollIntoView({ block: 'nearest' }); }
 
     E.card.replaceChildren(
       h('div', 'sm-head', bIcon(b.type, 52), h('div', '', h('h2', '', d.name + ' ', kanji(d.kanji)), h('div', 'sm-dim', 'Level ' + b.lvl + (lvls.length > 1 ? ' of ' + lvls.length : ''))), closeBtn(() => setPanel(null))),
-      h('div', 'sm-body', status, warn, h('div', 'sm-row sm-act', main, skip), facts, upBox, foot, sure));
+      h('div', 'sm-body', status, warn, d.fishing ? btn('sm-red sm-gofish', () => api.goFishing(), icon('fish'), 'Go fishing') : null, h('div', 'sm-row sm-act', main, skip), facts, upBox, foot, sure));
     attr(E.card, 'aria-label', d.name);
 
     return { id, key: b.type + b.lvl, update(b) {
@@ -647,6 +655,39 @@ window.SUMI = window.SUMI || {};
     openDlg({ kind: 'helpers', label: 'Helpers', nodes: [dlgHead('Helpers', '手伝い'), free, ...rows.map(r => r.el), okBtn('Done')], update });
     update();
   }
+  /* ---------- trips ---------- */
+  const luck = r => r < 0.12 ? 'Trouble is rare' : r < 0.2 ? 'A little risky' : 'Risky: 1 in ' + Math.round(1 / r) + ' goes wrong';
+  function trips() {
+    const T0 = D().TRIPS; if (!T0) return;
+    const rows = T0.places.map(p => {
+      const note = h('span', 'sm-dim'), b = btn('sm-line', () => {
+        if (early()) return; const i = SUMI.Sim.tripInfo(G, p.id);
+        if (i.home) tripHome(p.id); else if (i.trip) toast(i.person.name + ' will be back in ' + dur(i.left / 1000) + '.'); else if (i.why) toast(i.why); else { tell(api.sendTrip(p.id)); update(); }
+      }, '');
+      const brings = pairs(p.gain).map(q => resName(q[0], 2)).join(', ') + (p.gift ? ', sometimes a ' + defOf(p.gift[0]).name : '');
+      return { el: h('div', 'sm-trip', kanji(p.kanji, 'sm-stampy'), h('div', '', h('b', '', p.name), h('span', 'sm-dim', p.text), h('span', '', dur(p.sec) + '. Brings ' + brings + '.'), note), b), paint() {
+        const i = SUMI.Sim.tripInfo(G, p.id), locked = G.level < p.unlock;
+        txt(note, locked ? '' : i.home ? i.person.name + ' is waiting by the road.' : i.trip ? i.person.name + ' is on the way.' : luck(i.risk) + '.');
+        txt(b, i.home ? 'Welcome back' : i.trip ? dur(i.left / 1000) : locked ? 'Level ' + p.unlock : 'Send');
+        cls(b, 'sm-red', i.home || (!i.trip && !i.why)); cls(b, 'sm-line', !(i.home || (!i.trip && !i.why))); off(b, !i.home && (!!i.trip || !!i.why));
+      } };
+    });
+    const free = h('p', 'sm-dim'), update = () => { const i = SUMI.Sim.info(G); txt(free, 'Free residents: ' + Math.max(0, i.pop - i.jobs) + '. Away now: ' + G.trips.length + ' of ' + SUMI.Sim.tripMax(G) + '. Everyone always comes home, even with the game closed.'); rows.forEach(r => r.paint()); };
+    openDlg({ kind: 'trips', label: 'Trips', nodes: [dlgHead('Trips', '旅'), free, ...rows.map(r => r.el), okBtn('Done')], update });
+    update();
+  }
+  function tripHome(id) {
+    const i = SUMI.Sim.tripInfo(G, id); if (!i || !i.home) return;
+    const r = api.claimTrip(id); if (!r.ok) { tell(r); return; }
+    openDlg({ kind: 'trip', label: r.person.name + ' is back', nodes: [
+      h('div', 'sm-head', walker(r.person.kind, 76), h('div', '', h('h2', '', r.person.name + ' is back'), h('div', 'sm-dim', 'from the ' + r.place.name)), closeBtn(closeDlg)),
+      h('p', 'sm-ask', '“' + r.says + '”'), h('p', 'sm-mid', r.good ? 'Brought home ' : 'Trouble on the road. Brought home ', amounts(r.gain, '+')),
+      r.gift ? h('p', 'sm-gift', bIcon(r.gift, 52), h('span', '', 'And a gift: a ', h('b', '', defOf(r.gift).name), '. Find it under Build, Decor.')) : null, okBtn('Thank you')].filter(Boolean) });
+  }
+  function updateTrips() {
+    const on = !!D().TRIPS && G.level >= D().TRIPS.unlock, n = G.trips ? G.trips.filter(t => T >= t.t1).length : 0;
+    show(E.bTrips, on); show(E.tbadge, n); if (n) txt(E.tbadge, n);
+  }
   /* the village's name hangs under the top bar; tap it to change it */
   function updateTown() {
     const n = api.townName ? api.townName() : ''; show(E.town, !!n);
@@ -694,6 +735,8 @@ window.SUMI = window.SUMI || {};
         li('pop', 'Send helpers', 'Tap Helpers to give a free resident the collecting.'),
         li('rice', 'Make goods', 'Residents staff workshops. Tap one to start, wait, then tap to collect.'),
         li('cloth', 'Run shops', 'Shops turn goods into larger sums of coins.'),
+        li('fish', 'Go fishing', 'Build a Fishing Dock, tap it and choose Go fishing. Cast, wait for the float to go under, then hook. Small fish grow in the Fish Pond.'),
+        li('trip', 'Send a trip', 'From level 5, a free resident can visit another village and bring things home.'),
         li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
         li('pop', 'Meet travellers', 'Someone with a “!” over their head wants to ask for something. Saying no costs nothing.'),
         li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more.'),
@@ -740,7 +783,8 @@ window.SUMI = window.SUMI || {};
     E.bBuild = nb('build', 'Build', e => { if (panel === 'build') setPanel(null); else { openBuild(); if (e.detail === 0) E.tabs[tab].focus(); } });
     E.bQuests = nb('quests', 'Quests', e => { if (panel === 'quests') setPanel(null); else { openQuests(); if (e.detail === 0) E.qpanel.focus(); } });
     E.badge = h('span', 'sm-badge'); E.badge.hidden = true; E.bQuests.append(E.badge);
-    E.nav = h('div', 'sm-navs', E.bBuild, nb('erase', 'Erase', () => tell(api.startErase())), nb('pop', 'Helpers', helpers), E.bQuests, nb('menu', 'Menu', menu));
+    E.bTrips = nb('trip', 'Trips', trips); E.tbadge = h('span', 'sm-badge'); E.tbadge.hidden = true; E.bTrips.append(E.tbadge); E.bTrips.hidden = true;
+    E.nav = h('div', 'sm-navs', E.bBuild, nb('erase', 'Erase', () => tell(api.startErase())), nb('pop', 'Helpers', helpers), E.bTrips, E.bQuests, nb('menu', 'Menu', menu));
 
     E.mT = h('b'); E.mS = h('span'); E.mS.setAttribute('aria-live', 'polite');
     E.mYes = btn('sm-red', () => { if (isOff(E.mYes)) toast(mode.why || 'It does not fit here.'); else tell(api.confirmPlace()); });
@@ -787,7 +831,7 @@ window.SUMI = window.SUMI || {};
   }, true);
 
   function refresh() {
-    updateTop(); updateQuests(); updateFest(); updateTown();
+    updateTop(); updateQuests(); updateFest(); updateTown(); updateTrips();
     if (panel === 'build') for (const c of cards) c.update();
     else if (panel === 'card') updateCard();
     if (dlg && dlg.update) dlg.update();
@@ -799,7 +843,7 @@ window.SUMI = window.SUMI || {};
   }
 
   SUMI.UI = {
-    init, update, toast, select, levelUp, setMode, offline, plot, visitor, festival, hold,
+    trips, tripHome, init, update, toast, select, levelUp, setMode, offline, plot, visitor, festival, hold,
     // extras beyond the contract, all optional to use
     selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); },
     settings: () => { if (root) settings(); }, backup: () => { if (root) backup(); }

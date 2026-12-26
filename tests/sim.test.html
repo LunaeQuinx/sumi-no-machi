@@ -202,7 +202,8 @@
     g.buildings.forEach(function (b) {
       var d = DT.BUILDINGS[b.type]; ok(d, 'type'); ok(!ids[b.id] && b.id > 0 && b.id < g.nextId, 'id'); ids[b.id] = 1; ok(b.lvl >= 1 && b.lvl <= d.levels.length, 'lvl'); if (d.cat === 'home') homes++;
       ok(isFinite(b.t0) && isFinite(b.t1) && b.t1 >= b.t0, 'timer'); ok(/^(building|upgrading|idle|busy|ready)$/.test(b.state), 'state');
-      for (var i = 0; i < d.w; i++) for (var j = 0; j < d.h; j++) { var t = (b.x + i) + ',' + (b.y + j); ok(!used[t] && !g.roads[t], 'overlap ' + t); used[t] = 1; ok(g.plots.indexOf(Math.floor((b.x + i) / 6) + 4 * Math.floor((b.y + j) / 6)) >= 0, 'unowned'); }
+      var z = S.dim(b.type, b.flip), pass = S.passOf(b.type, b.x, b.y, b.flip);
+      for (var i = 0; i < z.w; i++) for (var j = 0; j < z.h; j++) { var t = (b.x + i) + ',' + (b.y + j); ok(!used[t] && (!g.roads[t] || (pass && pass.join() === t)), 'overlap ' + t); used[t] = 1; ok(g.plots.indexOf(Math.floor((b.x + i) / 6) + DT.GRID / 6 * Math.floor((b.y + j) / 6)) >= 0, 'unowned'); }
     });
     if (g.visit) { var vis = S.visitor(g); ok(vis && vis.n > 0 && vis.reward.coins >= 0 && vis.says, 'visit'); }
     ok(homes > 0, 'home'); ok(g.quests.active.length <= 3, 'quests');
@@ -297,7 +298,7 @@
   if (!REAL) lines.push('SKIP real data tests: js/data.js is missing');
   else {
     test('real data: well formed for the sim', function () {
-      SUMI.DATA = REAL; var kinds = /^(build|collect|road|pop|level|plots|upgrade|charm)$/, qs = {}, B = REAL.BUILDINGS;
+      SUMI.DATA = REAL; var kinds = /^(build|collect|road|pop|level|plots|upgrade|charm|catch|book|trip)$/, qs = {}, B = REAL.BUILDINGS;
       ok(REAL.LEVEL_XP.length >= 15 && REAL.LEVEL_XP.every(function (x, i, a) { return !i || x > a[i - 1]; }), 'LEVEL_XP');
       REAL.QUESTS.forEach(function (q) { ok(!qs[q.id], 'dup ' + q.id); ok(kinds.test(q.need.kind) && q.need.n > 0, q.id); if (/build|upgrade/.test(q.need.kind) && q.need.target) ok(B[q.need.target], q.id + ' target'); if (q.need.kind === 'collect') ok(q.need.target === 'coins' || REAL.GOODS[q.need.target], q.id + ' target'); ok(!q.after || qs[q.after], q.id + ' after'); qs[q.id] = 1; });
       Object.keys(B).forEach(function (id) { if (id === 'road') return; var d = B[id]; ok(d.w && d.h && d.levels.length && d.cat, id); d.levels.forEach(function (l, i) { if (i < d.levels.length - 1) ok(l.upCost && l.upSec >= 0, id + ' upCost ' + (i + 1)); }); });
@@ -306,13 +307,33 @@
       SUMI.DATA = REAL; var g = S.create(null, T); eq(g.buildings.length, REAL.START.buildings.length); eq(Object.keys(g.roads).length, REAL.START.roads.length); sane(g);
       S.tick(g, T + 20 * s); ok(g.buildings.some(function (b) { return b.state === 'ready'; }), 'nothing ready'); ok(g.quests.active.length, 'no quest');
     });
+    test('real data: fishing, the book, rods and gifts', function () {
+      SUMI.DATA = REAL; var g = S.create(null, T), F = REAL.FISHING, n = 0, seen = {}, i, c, r; no(S.cast(g)); g.level = 14; g.xp = REAL.LEVEL_XP[13]; g.coins = 1e6; g.goods.wood = 99;
+      var b = S.place(g, 'dock', 6, 7, T).b || S.place(g, 'dock', 9, 7, T).b; ok(b, 'dock'); no(S.cast(g)); S.tick(g, T + 60 * s); eq(F.fish.length, 30); eq(['common', 'uncommon', 'rare', 'legendary'].map(function (k) { return F.fish.filter(function (f) { return f.grade === k; }).length; }), [12, 8, 6, 4]);
+      F.rods.forEach(function (q) { eq(Math.round(q.odds.reduce(function (a, v) { return a + v; }, 0) * 10), 1000); });
+      no(S.land(g, false, T + 61 * s)); for (i = 0; i < 400; i++) { c = S.cast(g, false); ok(c.ok && !c.fish.night && !c.fish.fest && c.fish.grade !== 'legendary', 'plain day'); ok(c.cm >= c.fish.cm[0] && c.cm <= c.fish.cm[1] && c.windowMs > 500, 'size'); } S.letGo(g); no(S.land(g, true, T + 61 * s));
+      ok(S.buyRod(g, 3).ok); no(S.buyRod(g, 2)); for (i = 0; i < 6000; i++) { c = S.cast(g, true); seen[c.fish.id] = 1; r = S.land(g, i % 2 === 0, T + 62 * s); ok(r.ok, 'land'); n++; } eq(Object.keys(seen).length, 29); ok(!seen.chochin, 'festival fish'); eq(g.stats.caught, n); eq(Object.keys(g.fishing.pages).length, 3); eq(g.gifts.koinobori, 3);
+      g.fest = { t0: g.now, t1: g.now + 60 * s }; for (i = 0; i < 3000 && !seen.chochin; i++) { c = S.cast(g, true); seen[c.fish.id] = 1; S.land(g, false, g.now); } ok(seen.chochin, 'comes out for the festival'); eq(g.gifts.koinobori, 4);
+      no(S.canPlace(g, 'fox', 6, 13)); ok(S.place(g, 'koinobori', 6, 14, g.now).ok, 'gift placed'); eq(g.gifts.koinobori, 3); var k = g.buildings[g.buildings.length - 1]; ok(S.remove(g, k.id).ok); eq(g.gifts.koinobori, 4);
+      g.goods.fish = 5; r = S.sellFish(g, 99); eq([r.n, g.goods.fish], [5, 0]); no(S.sellFish(g, 1)); var h = S.create(JSON.parse(snap(g)), g.now), a = snap(h); Object.keys(g.fishing.book).forEach(function (id) { eq(h.fishing.book[id], g.fishing.book[id], id); }); eq([Object.keys(h.fishing.book).length, h.fishing.rod, h.gifts, h.stats.caught, Object.keys(h.fishing.pages).length], [30, 3, g.gifts, g.stats.caught, 4]); eq(snap(S.create(JSON.parse(a), h.now)), a);
+    });
+    test('real data: trips go, come home, and are never lost', function () {
+      SUMI.DATA = REAL; var g = S.create(null, T), t = T, good = 0, bad = 0, i, r; g.level = 18; g.xp = REAL.LEVEL_XP[17]; no(S.claimTrip(g, 'fishers', t));
+      ok(S.sendTrip(g, 'fishers', t).ok); no(S.sendTrip(g, 'fishers', t)); no(S.claimTrip(g, 'fishers', t + 299 * s)); eq(S.info(g).jobs, 1); ok(S.sendTrip(g, 'forest', t).ok && S.sendTrip(g, 'temple', t).ok); no(S.sendTrip(g, 'port', t));
+      S.drain(g); g = S.create(JSON.parse(snap(g)), t + 301 * s); S.tick(g, t + 301 * s); eq(S.drain(g).filter(function (e) { return e.type === 'trip'; }).length, 1); S.tick(g, t + 302 * s); eq(S.drain(g).filter(function (e) { return e.type === 'trip'; }).length, 0); eq(S.create(JSON.parse(snap(g)), t + 303 * s).trips.length, 3);
+      for (i = 0; i < 300; i++) { t += 9e6; if (i) S.sendTrip(g, 'temple', t - 8e6); r = S.claimTrip(g, 'temple', t); ok(r.ok && r.says && r.gain.ink > 0, 'claimed'); if (r.good) good++; else bad++; } ok(bad > 20 && good > bad, good + ' good, ' + bad + ' bad'); ok(g.gifts.fox > 30, 'foxes ' + g.gifts.fox); eq(g.stats.trips, 300);
+    });
+    test('real data: a town from the smaller map keeps its land and buildings', function () {
+      SUMI.DATA = REAL; var old = { v: 2, now: T, coins: 5000, ink: 9, level: 9, xp: REAL.LEVEL_XP[8], plots: [5, 9, 4, 15, 3], goods: { rice: 4 }, roads: { '8,9': 1, '20,20': 2 }, buildings: [{ id: 1, type: 'hut', x: 7, y: 10 }, { id: 2, type: 'shrine', x: 20, y: 21, lvl: 2 }, { id: 3, type: 'pine', x: 23, y: 0 }, { id: 4, type: 'hut', x: 0, y: 6 }], quests: {}, stats: {} };
+      var g = S.create(old, T); eq(g.plots, [7, 13, 6, 21, 3]); eq(g.buildings.map(function (b) { return [b.type, b.x, b.y, b.lvl]; }), [['hut', 7, 10, 1], ['shrine', 20, 21, 2], ['pine', 23, 0, 1], ['hut', 0, 6, 1]]); eq(Object.keys(g.roads).length, 2); sane(g); var a = snap(g); eq(snap(S.create(JSON.parse(a), T)), a);
+    });
     test('real data: random play, 5 towns x 2000 steps', function () { SUMI.DATA = REAL; for (var i = 1; i <= 5; i++) play(2000, 20 + i); });
     test('real data: random damage, 400 saves', function () { SUMI.DATA = REAL; damage(31); });
     test('real data: every traveller can ask for every good, every new building opens in turn', function () {
       SUMI.DATA = REAL; var V = REAL.VISITS; V.people.forEach(function (p) { ok(p.name && p.role && p.thanks && p.kind >= 0 && p.kind < 5, p.id); Object.keys(V.ask).forEach(function (k) { ok(p[k] && p[k].split('{n}').length === 2, p.id + ' ' + k); ok(REAL.BUILDINGS[V.ask[k].from].levels[0].out[k], k); }); });
       var top = REAL.LEVEL_XP.length; Object.keys(REAL.BUILDINGS).forEach(function (id) { ok(REAL.BUILDINGS[id].unlock <= top, id); }); REAL.QUESTS.forEach(function (q) { var a = REAL.QUESTS.filter(function (k) { return k.id === q.after; })[0]; ok(q.unlock <= top && (!a || a.unlock <= q.unlock || a.unlock - q.unlock < 2), q.id); });
       var most = 0, land = 0; Object.keys(REAL.BUILDINGS).forEach(function (id) { var d = REAL.BUILDINGS[id], l = d.levels[d.levels.length - 1]; most += (l.charm || 0) * (d.max || 1); land += d.w * d.h * (d.max || 1); });
-      REAL.QUESTS.forEach(function (q) { if (q.need.kind === 'charm') ok(q.need.n < most * 0.8, q.id + ' of ' + most); if (q.need.kind === 'plots') ok(q.need.n <= 16, q.id); });
+      REAL.QUESTS.forEach(function (q) { if (q.need.kind === 'charm') ok(q.need.n < most * 0.8, q.id + ' of ' + most); if (q.need.kind === 'plots') ok(q.need.n <= Math.pow(REAL.GRID / REAL.PLOT, 2), q.id); if (q.need.kind === 'book') ok(q.need.n <= REAL.FISHING.fish.length, q.id); });
     });
     SUMI.DATA = REAL;
   }

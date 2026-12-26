@@ -20,7 +20,7 @@ window.SUMI = window.SUMI || {};
   function defOf(type) { return own(D().BUILDINGS, type) && type !== 'road' ? D().BUILDINGS[type] : null; }
   function lvOf(b, lvl) { var ls = defOf(b.type).levels; return ls[clamp(lvl || b.lvl, 1, ls.length) - 1] || {}; }
   function hasKeys(o) { for (var k in o) if (own(o, k)) return true; return false; }
-  function isManual(def) { return def.cat === 'work' || def.cat === 'shop'; }
+  function isManual(def) { return !def.auto && (def.cat === 'work' || def.cat === 'shop'); }
   // Homes, and anything else that pays without being staffed (landmarks), run by themselves.
   function isAuto(def, lv) { return !isManual(def) && lv.cycleSec > 0 && hasKeys(lv.out); }
   function duration(b) {
@@ -179,6 +179,7 @@ window.SUMI = window.SUMI || {};
       if (g.fest) { g.fest.t0 += shift; g.fest.t1 += shift; }
       if (g.visitAt != null) g.visitAt += shift;
       if (g.festAt != null) g.festAt += shift;
+      g.trips.forEach(function (t) { t.t0 += shift; t.t1 += shift; });
       return;
     }
     g.buildings.forEach(function (b) {
@@ -217,6 +218,8 @@ window.SUMI = window.SUMI || {};
   // Running totals (the ones measured since activation) and plain standing counts.
   function counter(g, need) {
     if (need.kind === 'collect') return g.stats.collected[need.target || 'coins'] || 0;
+    if (need.kind === 'catch') return g.stats.caught;
+    if (need.kind === 'trip') return g.stats.trips;
     var n = 0, k;
     if (need.kind === 'upgrade') {
       if (need.target) return g.stats.upgrades[need.target] || 0;
@@ -232,11 +235,12 @@ window.SUMI = window.SUMI || {};
       case 'level': return g.level;
       case 'plots': return g.plots.length;
       case 'charm': return sumOf(g, 'charm');
+      case 'book': return Object.keys(g.fishing.book).length;
     }
     return 0;
   }
-  function relative(need) { return need.kind === 'collect' || need.kind === 'upgrade'; }
-  function knownKind(need) { return !!need && (relative(need) || /^(build|road|pop|level|plots|charm)$/.test(need.kind)); }
+  function relative(need) { return /^(collect|upgrade|catch|trip)$/.test(need.kind); }
+  function knownKind(need) { return !!need && (relative(need) || /^(build|road|pop|level|plots|charm|book)$/.test(need.kind)); }
   function activeQuest(g, id) {
     for (var i = 0; i < g.quests.active.length; i++) if (g.quests.active[i].id === id) return g.quests.active[i];
     return null;
@@ -344,6 +348,131 @@ window.SUMI = window.SUMI || {};
     if (F && isObj(s.fest) && isNum(s.fest.t1)) { var t1 = far(s.fest.t1, F.lastSec); g.fest = { t0: t1 - F.lastSec * 1000, t1: t1 }; }
   }
 
+  // ---------- fishing ----------
+  // The screen does the waiting and the hooking. Which fish it is, and what it is worth, is decided here.
+  function F() { return D().FISHING; }
+  function fishDef(id) { return F() ? F().fish.filter(function (f) { return f.id === id; })[0] || null : null; }
+  function dockOf(g) { return g.buildings.filter(function (b) { return defOf(b.type).fishing && finished(b); })[0] || null; }
+  function cast(g, night) {
+    if (!F() || !dockOf(g)) return fail('Build a Fishing Dock first.');
+    var names = Object.keys(F().grades), odds = F().rods[g.fishing.rod].odds, r = roll(g) * 100, i = 0;
+    while (i < names.length - 1 && r >= odds[i]) r -= odds[i++];
+    var pool = [];
+    for (; i >= 0 && !pool.length; i--) pool = F().fish.filter(function (f) { return f.grade === names[i] && (!f.night || night) && (!f.fest || festive(g)) && (!f.rod || g.fishing.rod >= f.rod); });
+    var it = pool[Math.floor(roll(g) * pool.length)], cm = it.cm[0] + (it.cm[1] - it.cm[0]) * Math.pow(roll(g), 1.7);
+    g.line = { fish: it.id, cm: Math.round(cm * 10) / 10 };
+    return { ok: true, why: '', fish: it, cm: g.line.cm, waitMs: Math.round(3000 + 6500 * roll(g)), windowMs: F().grades[it.grade].windowMs };
+  }
+  // keep: true puts it with the small fish for the pond, otherwise it is sold on the spot
+  function land(g, keep, now) {
+    tick(g, now);
+    var l = g.line, it = l && fishDef(l.fish);
+    if (!it) return fail('There is nothing on the line.');
+    g.line = null;
+    var gr = F().grades[it.grade], b = g.fishing.book[it.id], gain = keep ? { fry: gr.fry } : { coins: gr.coins }, r = { ok: true, why: '', fish: it, cm: l.cm, gain: gain, first: !b, best: !b || l.cm > b.best };
+    if (!b) b = g.fishing.book[it.id] = { n: 0, best: 0 };
+    b.n = Math.min(BIG, b.n + 1); b.best = Math.max(b.best, l.cm);
+    g.stats.caught = Math.min(BIG, g.stats.caught + 1);
+    grant(g, gain);
+    if (!g.fishing.pages[it.grade] && F().fish.every(function (f) { return f.grade !== it.grade || g.fishing.book[f.id]; })) {
+      g.fishing.pages[it.grade] = 1; r.page = it.grade; r.reward = gr.page; r.gift = 'koinobori';
+      grant(g, gr.page); g.gifts.koinobori = (g.gifts.koinobori || 0) + 1;
+    }
+    addXp(g, gr.xp);
+    refreshQuests(g);
+    return r;
+  }
+  function letGo(g) { g.line = null; }
+  function buyRod(g, i) {
+    var rod = F() && F().rods[i];
+    if (!rod) return fail('There is no such rod.');
+    if (i <= g.fishing.rod) return fail('You already have a rod as good as that.');
+    if (g.level < rod.unlock) return fail('Unlocks at level ' + rod.unlock + '.');
+    var why = shortOf(g, { coins: rod.cost });
+    if (why) return fail(why);
+    pay(g, { coins: rod.cost });
+    g.fishing.rod = i;
+    return { ok: true, why: '' };
+  }
+  function sellFish(g, n) {
+    n = Math.min(count(n, 0), g.goods.fish || 0);
+    if (!n) return fail('There are no grown fish to sell.');
+    var coins = n * F().price;
+    add(g, 'fish', -n); add(g, 'coins', coins);
+    return { ok: true, why: '', n: n, coins: coins };
+  }
+
+  // ---------- trips ----------
+  function placeDef(id) { return D().TRIPS ? D().TRIPS.places.filter(function (p) { return p.id === id; })[0] || null : null; }
+  function away(g) { return g.trips.length; }
+  function tripMax(g) { return D().TRIPS ? D().TRIPS.parties.filter(function (l) { return g.level >= l; }).length : 0; }
+  // Knowing the road helps: trouble gets rarer with every level past the first visit.
+  function tripRisk(g, p, lvl) { return p.risk * Math.max(0.4, 1 - 0.04 * Math.max(0, (lvl || g.level) - p.unlock)); }
+  function tripGain(p, t) {
+    var from = t.ok ? p.gain : p.poor, up = 1 + 0.06 * Math.max(0, t.lvl - p.unlock), out = {};
+    for (var k in from) out[k] = k === 'ink' ? from[k] : Math.round(from[k] * up);
+    return out;
+  }
+  function tripWhy(g, p) {
+    if (g.level < p.unlock) return 'Opens at level ' + p.unlock + '.';
+    if (g.trips.some(function (t) { return t.id === p.id; })) return 'Someone is already on that road.';
+    if (away(g) >= tripMax(g)) return tripMax(g) === 1 ? 'Only one villager can be away at a time for now.' : 'Only ' + tripMax(g) + ' villagers can be away at a time.';
+    if (sumOf(g, 'pop') - totalJobs(g) - hired(g).length - away(g) < 1) return 'Nobody is free. Build or upgrade a home.';
+    return '';
+  }
+  function sendTrip(g, id, now) {
+    tick(g, now);
+    var p = placeDef(id), why = p ? tripWhy(g, p) : 'Nobody knows that road.';
+    if (why) return fail(why);
+    var P = D().TRIPS.people, who = Math.floor(roll(g) * P.length);
+    while (g.trips.some(function (t) { return t.who === who; })) who = (who + 1) % P.length;
+    var t = { id: id, who: who, t0: g.now, t1: g.now + p.sec * 1000, lvl: g.level, ok: roll(g) >= tripRisk(g, p) ? 1 : 0, say: Math.floor(roll(g) * 2) };
+    if (t.ok && p.gift && roll(g) < p.gift[1]) t.gift = 1;
+    g.trips.push(t);
+    return { ok: true, why: '', trip: t };
+  }
+  function tripInfo(g, id) {
+    var p = placeDef(id), t = g.trips.filter(function (k) { return k.id === id; })[0] || null;
+    if (!p) return null;
+    return { place: p, trip: t, home: !!t && g.now >= t.t1, left: t ? Math.max(0, t.t1 - g.now) : 0, person: t ? D().TRIPS.people[t.who] : null, why: tripWhy(g, p), risk: tripRisk(g, p) };
+  }
+  function claimTrip(g, id, now) {
+    tick(g, now);
+    var i = tripInfo(g, id);
+    if (!i || !i.trip) return fail('Nobody is on that road.');
+    if (!i.home) return fail(i.person.name + ' is still on the road.');
+    var t = i.trip, p = i.place, gain = tripGain(p, t), r = { ok: true, why: '', place: p, person: i.person, good: !!t.ok, gain: gain, says: (t.ok ? p.good : p.bad)[t.say], xp: p.xp };
+    g.trips.splice(g.trips.indexOf(t), 1);
+    grant(g, gain);
+    if (t.gift) { r.gift = p.gift[0]; g.gifts[r.gift] = (g.gifts[r.gift] || 0) + 1; }
+    g.stats.trips = Math.min(BIG, g.stats.trips + 1);
+    addXp(g, p.xp);
+    refreshQuests(g);
+    return r;
+  }
+  function homecoming(g) {
+    g.trips.forEach(function (t) { if (!t.told && g.now >= t.t1) { t.told = 1; emit(g, { type: 'trip', trip: t, person: D().TRIPS.people[t.who] }); } });
+  }
+  function loadOutings(g, s) {
+    var st = isObj(s.stats) ? s.stats : {}, f = isObj(s.fishing) ? s.fishing : {}, T = D().TRIPS, k;
+    g.stats.caught = count(st.caught, 0); g.stats.trips = count(st.trips, 0);
+    g.fishing = { rod: F() ? clamp(count(f.rod, 0), 0, F().rods.length - 1) : 0, book: {}, pages: {} };
+    g.line = null; g.gifts = {}; g.trips = [];
+    if (F()) {
+      if (isObj(f.book)) F().fish.forEach(function (d) { var b = own(f.book, d.id) && f.book[d.id]; if (isObj(b) && count(b.n, 0) > 0) g.fishing.book[d.id] = { n: count(b.n, 1), best: isNum(b.best) ? clamp(b.best, d.cm[0], d.cm[1]) : d.cm[0] }; });
+      if (isObj(f.pages)) for (k in F().grades) if (f.pages[k] === 1) g.fishing.pages[k] = 1;
+    }
+    if (isObj(s.gifts)) for (k in s.gifts) if (own(s.gifts, k) && defOf(k) && defOf(k).gift && count(s.gifts[k], 0)) g.gifts[k] = Math.min(99, count(s.gifts[k], 0));
+    if (T && Array.isArray(s.trips)) s.trips.forEach(function (r) {
+      var p = isObj(r) && typeof r.id === 'string' ? placeDef(r.id) : null;
+      if (!p || g.trips.length >= T.parties.length || g.trips.some(function (t) { return t.id === p.id; })) return;
+      var t1 = isNum(r.t1) ? Math.round(clamp(r.t1, -MAX_TIME, g.now + p.sec * 1000)) : g.now, t = { id: p.id, who: count(r.who, 0) % T.people.length, t0: t1 - p.sec * 1000, t1: t1, lvl: clamp(count(r.lvl, 1), 1, g.level), ok: r.ok ? 1 : 0, say: r.say ? 1 : 0 };
+      if (r.gift && p.gift && t.ok) t.gift = 1;
+      if (r.told) t.told = 1;
+      g.trips.push(t);
+    });
+  }
+
   // ---------- saves ----------
   function count(v, dflt) { return isNum(v) ? clamp(Math.floor(v), 0, BIG) : dflt; }
 
@@ -364,7 +493,10 @@ window.SUMI = window.SUMI || {};
     while (g.level < maxLevel() && g.xp >= data.LEVEL_XP[g.level]) g.level++;
     g.xp = Math.max(g.xp, data.LEVEL_XP[g.level - 1]);
 
-    S.plots.concat(Array.isArray(s.plots) ? s.plots : []).forEach(function (p) {
+    // Land is numbered row by row, so a town saved on the older, smaller map is renumbered. Nothing on it moves.
+    var was = Math.round((isInt(s.grid) && s.grid > 0 ? s.grid : fresh ? D().GRID : 24) / D().PLOT), own1 = Array.isArray(s.plots) ? s.plots : [];
+    if (was !== perSide()) own1 = own1.filter(function (p) { return isInt(p) && p >= 0 && p < was * was; }).map(function (p) { return p % was + perSide() * Math.floor(p / was); });
+    S.plots.concat(own1).forEach(function (p) {
       if (isInt(p) && p >= 0 && p < perSide() * perSide() && !owned(g, p)) g.plots.push(p);
     });
 
@@ -405,6 +537,7 @@ window.SUMI = window.SUMI || {};
       g.quests.active.push(e);
     }
     loadWander(g, s);
+    loadOutings(g, s);
     return g;
   }
 
@@ -478,12 +611,13 @@ window.SUMI = window.SUMI || {};
   }
   function serialize(g) {
     return JSON.parse(JSON.stringify({
-      v: 2, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
+      v: 2, grid: D().GRID, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
       plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats, helpers: g.helpers,
-      seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt
+      seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt,
+      fishing: g.fishing, gifts: g.gifts, trips: g.trips
     }));
   }
-  function tick(g, now) { advance(g, now); refreshQuests(g); wander(g); }
+  function tick(g, now) { advance(g, now); refreshQuests(g); wander(g); homecoming(g); }
 
   // ---------- building ----------
   function canPlace(g, type, x, y, ignoreId, flip) {
@@ -494,6 +628,7 @@ window.SUMI = window.SUMI || {};
       if (g.level < (def.unlock || 1)) return fail('Reach level ' + def.unlock + ' to paint this.');
       if (def.max != null && g.buildings.filter(function (b) { return b.type === type; }).length >= def.max)
         return fail('The town has room for only ' + def.max + ' of these.');
+      if (def.gift && !g.gifts[type]) return fail(def.gift + '.');
     }
     var size = dim(type, flip);
     why = blocked(g, size.w, size.h, x, y, ignoreId, false, passOf(type, x, y, flip)) || (ignoreId == null ? shortOf(g, def.cost) : '');
@@ -506,6 +641,7 @@ window.SUMI = window.SUMI || {};
     if (!c.ok) { tick(g, now); c = canPlace(g, type, x, y, null, flip); if (!c.ok) return c; } else advance(g, now);
     var b = { id: g.nextId++, type: type, x: x, y: y, lvl: 1, state: 'building', t0: 0, t1: 0 };
     if (flip) b.flip = 1;
+    if (defOf(type).gift) g.gifts[type]--;
     if (defOf(type).gate) b.span = 1;
     pay(g, defOf(type).cost);
     begin(b, 'building', g.now);
@@ -565,6 +701,7 @@ window.SUMI = window.SUMI || {};
     if (def.cat === 'home' && homes(g) <= 1) return fail('The last home must stay.');
     var coins = Math.floor(((def.cost && def.cost.coins) || 0) / 2);
     g.buildings.splice(g.buildings.indexOf(b), 1);
+    if (def.gift) g.gifts[b.type] = (g.gifts[b.type] || 0) + 1;   // a gift goes back in its box
     add(g, 'coins', coins);
     refreshQuests(g);
     return { ok: true, why: '', refund: { coins: coins } };
@@ -706,7 +843,7 @@ window.SUMI = window.SUMI || {};
   function info(g) {
     var T = D().LEVEL_XP, top = g.level >= T.length, lo = T[g.level - 1], need = top ? 0 : T[g.level] - lo;
     return {
-      pop: sumOf(g, 'pop'), jobs: totalJobs(g) + hired(g).length, charm: sumOf(g, 'charm'),
+      pop: sumOf(g, 'pop'), jobs: totalJobs(g) + hired(g).length + away(g), charm: sumOf(g, 'charm'),
       xpInto: g.xp - lo, xpNeed: need   // xpNeed is 0 at the top level
     };
   }
@@ -725,14 +862,14 @@ window.SUMI = window.SUMI || {};
   function hired(g) { return (D().HELPERS || []).filter(function (h) { return g.helpers[h.id]; }); }
   function working(g, id) {             // workshops keep their people first; helpers come from whoever is left
     var list = hired(g).map(function (h) { return h.id; }), i = list.indexOf(id);
-    return i >= 0 && totalJobs(g) + i + 1 <= sumOf(g, 'pop');
+    return i >= 0 && totalJobs(g) + away(g) + i + 1 <= sumOf(g, 'pop');
   }
   function hire(g, id) {
     var h = helperDef(id);
     if (!h) return fail('There is no such helper.');
     if (g.helpers[id]) return fail('Already at work.');
     if (g.level < h.unlock) return fail('Unlocks at level ' + h.unlock + '.');
-    if (sumOf(g, 'pop') - totalJobs(g) - hired(g).length < 1) return fail('Nobody is free. Build or upgrade a home.');
+    if (sumOf(g, 'pop') - totalJobs(g) - hired(g).length - away(g) < 1) return fail('Nobody is free. Build or upgrade a home.');
     g.helpers[id] = true;
     return { ok: true, why: '' };
   }
@@ -748,7 +885,7 @@ window.SUMI = window.SUMI || {};
   // everything this helper could do now: collecting comes before starting
   function helperJobs(g, id) {
     if (!working(g, id)) return [];
-    var mine = g.buildings.filter(function (b) { return defOf(b.type).cat === id; });
+    var mine = g.buildings.filter(function (b) { var d = defOf(b.type); return (d.helper || d.cat) === id; });
     var ready = mine.filter(function (b) { return b.state === 'ready'; });
     if (ready.length || id === 'home') return ready;
     return mine.filter(function (b) { return b.state === 'idle' && startCheck(g, b).ok; });
@@ -767,6 +904,7 @@ window.SUMI = window.SUMI || {};
   window.SUMI.Sim = {
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
-    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, passOf: passOf, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
+    claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,
+    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
   };
 })();

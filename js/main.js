@@ -6,7 +6,8 @@ window.SUMI = window.SUMI || {};
   const TAU = Math.PI * 2, HW = 32, HH = 16;
   const SAVE_KEY = 'sumi-no-machi-ink-v1';   // its own save, apart from the first edition
   const DAY_MS = 240000;
-  const GROUND_SCALE = 2;
+  // the ground is one big picture; phones get a slightly softer one to spare their memory
+  const GROUND_SCALE = Math.min(screen.width, screen.height) < 700 ? 1.4 : 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const rnd = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -211,6 +212,32 @@ window.SUMI = window.SUMI || {};
     const i = Math.min(Math.floor(guest.at), Math.max(0, end - 1)), a = guest.path[i], b = guest.path[Math.min(i + 1, end)];
     guest.t = guest.at - i; [guest.x, guest.y] = a; [guest.tx, guest.ty] = b;
   }
+  /* villagers on a trip: they walk out along the road, and stand near its end when they are home again */
+  const treks = new Map(); let trail = null, trailKey = -1;
+  function stepTreks(dt) {
+    const key = Object.keys(g.roads).length; if (key !== trailKey) { trailKey = key; trail = wayIn(); }
+    for (const t of g.trips) {
+      const home = now() >= t.t1; let k = treks.get(t.id);
+      if (!k) treks.set(t.id, k = { id: t.id, kind: DATA.TRIPS.people[t.who].kind, at: home ? 1e9 : 0, way: 0, fade: 0, ph: 0, side: 5 });
+      if (home && k.way < 1) { if (k.way < 0) k.at = 0; k.way = 1; }
+    }
+    let n = 0;
+    for (const k of treks.values()) {
+      const gone = !g.trips.some(t => t.id === k.id); if (!trail || (gone && k.fade <= 0)) { treks.delete(k.id); continue; }
+      const last = Math.max(0, trail.length - 1), end = k.way > 0 ? Math.max(0, last - 1 - n++) : last, was = k.at;
+      k.at = reduced ? (k.way < 0 ? 0 : end) : clamp(k.at + dt * 1.4 * k.way, 0, k.way < 0 ? last : end);
+      if (k.at !== was) k.ph += dt * 0.9;
+      k.fade = clamp(k.fade + dt * (gone || k.way === 0 || (k.way < 0 && k.at < 0.4) ? -1.6 : 1.6), 0, 1);
+      if (k.way < 0 && k.at <= 0 && k.fade <= 0) k.way = 0;
+      const i = Math.min(Math.floor(k.at), Math.max(0, last - 1)), a = trail[i], b = trail[Math.min(i + 1, last)];
+      k.t = k.at - i; [k.x, k.y] = a; [k.tx, k.ty] = b;
+    }
+  }
+  const trekSpot = k => { const w = iso(k.x + (k.tx - k.x) * k.t, k.y + (k.ty - k.y) * k.t); return [w[0] + k.side, w[1]]; };
+  const trekkers = () => [...treks.values()].filter(k => k.fade > 0 && k.x !== undefined);
+  function trekHit(wx, wy) {
+    return trekkers().find(k => { if (k.way < 1 || !g.trips.some(t => t.id === k.id)) return false; const [x, y] = trekSpot(k); return Math.hypot(wx - x, wy - (y - 37)) < Math.max(16, 22 / cam.z) || (Math.abs(wx - x) < 11 && wy > y - 26 && wy < y + 5); });
+  }
   const guestSpot = () => { const w = iso(guest.x + (guest.tx - guest.x) * guest.t, guest.y + (guest.ty - guest.y) * guest.t); return [w[0], w[1]]; };
   function guestHit(wx, wy) {
     if (!guest || !guest.path || guest.way < 0 || !g.visit) return false;
@@ -298,7 +325,7 @@ window.SUMI = window.SUMI || {};
     // buildings with walkers threaded between them
     const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(W, H);
     const slots = order.map(() => []), first = [];
-    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], Object.values(hands), strings);
+    const strings = n.fest > 0.01 ? garlands() : [], crowd = people.concat(guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), strings);
     for (const p of crowd) {
       let at = -1;
       const px = p.b !== undefined ? p.x : p.t < 0.5 ? p.x : p.tx, py = p.b !== undefined ? p.y : p.t < 0.5 ? p.y : p.ty;
@@ -314,8 +341,8 @@ window.SUMI = window.SUMI || {};
     const walk = p => {
       if (p.b !== undefined) return Art.garland(ctx, p.a, p.b, n.fest, p.x * 3 + p.y, reduced ? 0 : t / 1000);
       const x = p.x + (p.tx - p.x) * p.t, y = p.y + (p.ty - p.y) * p.t, [wx, wy] = iso(x, y);
-      if (p === guest) ctx.globalAlpha = p.fade;
-      Art.drawPerson(ctx, wx + p.side, wy, p.ph, p.kind, ((p.tx - p.x) - (p.ty - p.y) >= 0 ? 1 : -1) * (p === guest ? p.way : 1));
+      if (p.fade !== undefined) ctx.globalAlpha = p.fade;
+      Art.drawPerson(ctx, wx + p.side, wy, p.ph, p.kind, ((p.tx - p.x) - (p.ty - p.y) >= 0 ? 1 : -1) * (p.fade !== undefined && p.way < 0 ? -1 : 1));
       ctx.globalAlpha = 1;
     };
     first.forEach(walk);
@@ -352,6 +379,7 @@ window.SUMI = window.SUMI || {};
       const [x, y] = guestSpot(), v = Sim.visitor(g), s = reduced ? 0 : t / 1000;
       if (v.yes && v.ok) Art.drawBubble(ctx, x, y - 24, v.good, s); else Art.drawMark(ctx, x, y - 26, v.yes ? '…' : '!', s);
     }
+    if (!editing && !titled) for (const k of trekkers()) if (k.way > 0 && g.trips.some(q => q.id === k.id)) { const [x, y] = trekSpot(k); Art.drawMark(ctx, x, y - 26, '!', reduced ? 0 : t / 1000 + 1); }
     // a brand new player is shown the first thing worth tapping
     if (!editing && !titled && !g.stats.collected.coins) {
       const b = order.find(k => k.state === 'ready');
@@ -537,6 +565,19 @@ window.SUMI = window.SUMI || {};
     toggleMute: () => Snd.toggleMute(),
     rotate(id) { const r = Sim.turn(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     hire(id) { const r = Sim.hire(g, id); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
+    /* fishing and trips */
+    night: () => nightNow(now()).night > 0.5,
+    goFishing() { if (!Sim.dockOf(g)) { UI.toast(g.buildings.some(b => DATA.BUILDINGS[b.type].fishing) ? 'The dock is still being painted.' : 'Build a Fishing Dock first. It is under Work.'); return; } select(null); UI.hold(true); Snd.init(); SUMI.Fishing.open(api); },
+    fishingDone() { UI.hold(false); refresh(); },
+    cast() { const r = Sim.cast(g, api.night()); r.ok ? Snd.brush() : fail(r); return r; }, letGo() { Sim.letGo(g); },
+    land(keep) { const r = Sim.land(g, keep, now()); r.ok ? Snd.collect() : fail(r); refresh(); return r; },
+    buyRod(i) { const r = Sim.buyRod(g, i); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
+    sellFish(n) { const r = Sim.sellFish(g, n); r.ok ? Snd.collect() : fail(r); refresh(); return r; },
+    sendTrip(id) {
+      const r = Sim.sendTrip(g, id, now()); if (!r.ok) { fail(r); return r; }
+      treks.set(id, { id, kind: DATA.TRIPS.people[r.trip.who].kind, at: 1e9, way: -1, fade: 1, ph: 0, side: 5 }); Snd.brush(); UI.toast(DATA.TRIPS.people[r.trip.who].name + ' takes the road.'); refresh(); return r;
+    },
+    claimTrip(id) { const r = Sim.claimTrip(g, id, now()); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
     dismiss(id) { const r = Sim.dismiss(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     townName: () => town, setTownName(n) { town = tidy(n); save(); return town; },
     volume: k => Snd.volume(k), setVolume: (k, v) => Snd.setVolume(k, v),
@@ -560,6 +601,8 @@ window.SUMI = window.SUMI || {};
       if (n.kind === 'collect') b = g.buildings.find(k => { const l = DATA.BUILDINGS[k.type].levels[k.lvl - 1]; return l.out && l.out[n.target] && k.state !== 'building'; });
       if (n.kind === 'upgrade') b = g.buildings.find(k => (n.target ? k.type === n.target : DATA.BUILDINGS[k.type].cat === 'home') && k.lvl < DATA.BUILDINGS[k.type].levels.length);
       if (b) { lookAt(...centre(b)); select(b); return; }
+      if (n.kind === 'catch' || n.kind === 'book') return api.goFishing();
+      if (n.kind === 'trip') return UI.trips();
       if (n.kind === 'plots') {
         for (let p = 0; p < PLOTS * PLOTS; p++) { const i = Sim.plotInfo(g, p); if (!i.owned && i.adjacent) { lookAt(...iso((p % PLOTS) * 6 + 2.5, Math.floor(p / PLOTS) * 6 + 2.5)); UI.plot(p, i); return; } }
       }
@@ -570,11 +613,12 @@ window.SUMI = window.SUMI || {};
   function pump() {
     for (const e of Sim.drain(g)) {
       if (e.type === 'level') {
-        const un = Object.keys(DATA.BUILDINGS).filter(k => DATA.BUILDINGS[k].unlock === e.level);
+        const un = Object.keys(DATA.BUILDINGS).filter(k => DATA.BUILDINGS[k].unlock === e.level && !DATA.BUILDINGS[k].gift);
         UI.levelUp(e.level, e.reward, un); Snd.level();
       } else if (e.type === 'quest' && e.state === 'complete') Snd.quest();
       else if (e.type === 'visit') { if (e.state === 'come' && !wash) { UI.toast('Someone is coming up the road.'); Snd.ready(); } }
       else if (e.type === 'festival') { if (e.state === 'start') { UI.festival(DATA.FESTIVAL); Snd.quest(); } else UI.toast('The lanterns are out. Good night, and thank you.'); }
+      else if (e.type === 'trip') { UI.toast(e.person.name + ' is back from the road.'); Snd.ready(); }
       else if (e.type === 'done') Snd.done();
       else if (e.type === 'ready') Snd.ready();
     }
@@ -604,6 +648,7 @@ window.SUMI = window.SUMI || {};
     const [wx, wy] = toWorld(sx, sy), [x, y] = tileOf(wx, wy);
     if (mode.mode === 'place' || mode.mode === 'move') return moveGhost(sx, sy);
     if (mode.mode === 'normal' && guestHit(wx, wy)) { select(null); return UI.visitor(); }
+    const back1 = mode.mode === 'normal' && trekHit(wx, wy); if (back1) { select(null); return UI.tripHome(back1.id); }
     const hit = pick(wx, wy);
     if (mode.mode === 'erase') {
       if (inGrid(x, y) && isRoad(x, y)) return;   // already handled on press
@@ -740,7 +785,7 @@ window.SUMI = window.SUMI || {};
     if (ts - uiAt > 200) { uiAt = ts; Sim.tick(g, t); pump(); if (ghost) checkGhost(); if (selected && !find(selected)) select(null); UI.update(g, t); SUMI.Intro.update(g); }
     if (ts - saveAt > 8000) { saveAt = ts; save(); }
     if (!reduced) stepPeople(dt);
-    stepGuest(dt);
+    stepGuest(dt); stepTreks(dt);
     if (!wash && !titled) stepHelpers(dt);
     if (titled && !reduced) cam.x = titled.x + Math.sin(ts / 9000) * 50;
     if (glide) { const k = smooth(glide.t0, glide.t0 + WASH_MS * 0.8, t); cam.x = glide.x + (glide.to[0] - glide.x) * k; cam.y = glide.y + (glide.to[1] - glide.y) * k; }
@@ -765,7 +810,7 @@ window.SUMI = window.SUMI || {};
   document.getElementById('load').remove();
   requestAnimationFrame(frame);
 
-  SUMI.Main = { stepGuest, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
+  SUMI.Main = { stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
   }
   Art.ready.then(start).catch(e => { console.error(e); document.getElementById('load').style.display = 'none'; document.getElementById('fail').style.display = 'grid'; });
 })();
