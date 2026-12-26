@@ -804,6 +804,7 @@ window.SUMI = window.SUMI || {};
   });
 
   /* ---------- the opening ---------- */
+  let film = null;                // the story being shown, or null
   let glide = null;               // the camera easing back to the middle of town
   function opening(then) {               // then: the errand to begin with afterwards (1 for a new town, 9 for none)
     setMode({ mode: 'normal' });
@@ -811,11 +812,14 @@ window.SUMI = window.SUMI || {};
     cam.z = z; wash = { t0: 0, at: c };
     const tall = W < 720 && H > W; lookAt(c[0] - (tall ? 0 : W * 0.20 / z), c[1] + (tall ? H * 0.27 / z : -H * 0.02));
     UI.hold(true); Snd.setNight(0);
-    SUMI.Intro.story(api, skipped => {
+    const ui = document.getElementById('ui'), tell = seen => { film = null; SUMI.Intro.story(api, skipped => skipped ? colour(true) : SUMI.Intro.touch(toScreen(...c), p => { Snd.init(); wash.at = toWorld(...p); colour(false); }), seen); };
+    if (reduced || !SUMI.Film || !SUMI.Film.can()) tell(false);
+    else { ui.classList.add('sm-telling'); film = SUMI.Film.open(ui, { z, dx: cam.x - c[0], dy: cam.y - c[1] }, how => { draw(now()); ui.classList.remove('sm-telling'); tell(how !== 'fail'); }); }
+    function colour(skipped) {
       wash.t0 = now(); if (!skipped) Snd.level(); else wash.t0 -= WASH_MS * 0.6; if (reduced) wash.t0 -= WASH_MS;
       glide = { t0: now(), x: cam.x, y: cam.y, to: c };
       setTimeout(() => { wash = null; glide = null; lookAt(...c); UI.hold(false); tour = then; if (then < 9) SUMI.Intro.guide(tour, api); save(); }, Math.max(60, wash.t0 + WASH_MS - now()));
-    });
+    }
   }
   api.tourAt = n => { tour = n; save(); };
 
@@ -856,7 +860,7 @@ window.SUMI = window.SUMI || {};
     if (!wash && !titled) stepHelpers(dt);
     if (titled && !reduced) cam.x = titled.x + Math.sin(ts / 9000) * 50;
     if (glide) { const k = smooth(glide.t0, glide.t0 + WASH_MS * 0.8, t); cam.x = glide.x + (glide.to[0] - glide.x) * k; cam.y = glide.y + (glide.to[1] - glide.y) * k; }
-    draw(t);
+    if (!film) draw(t);                   // the film covers everything
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
@@ -877,7 +881,7 @@ window.SUMI = window.SUMI || {};
   document.getElementById('load').remove();
   requestAnimationFrame(frame);
 
-  SUMI.Main = { stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
+  SUMI.Main = { stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, get film() { return film; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
   }
   Art.ready.then(start).catch(e => { console.error(e); document.getElementById('load').style.display = 'none'; document.getElementById('fail').style.display = 'grid'; });
 })();

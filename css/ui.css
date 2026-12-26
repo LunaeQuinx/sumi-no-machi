@@ -396,3 +396,23 @@
 .sumi-ui .sm-gofish{width:100%;min-height:50px;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;font-size:17px}
 .sumi-ui .sm-gift{display:flex;align-items:center;gap:10px}
 @media (max-height:520px) and (orientation:landscape){.sumi-ui .sm-ffoot{min-height:0;padding:6px 14px;gap:6px}.sumi-ui .sm-hook{min-height:48px}}
+
+/* the story before a new town */
+.sumi-ui .sm-film{position:absolute;inset:0;z-index:6;overflow:hidden;background:#14120f;pointer-events:auto;transition:opacity 1.1s}
+.sumi-ui .sm-film.sm-gone{opacity:0;pointer-events:none}
+.sumi-ui .sm-film canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.2s}
+.sumi-ui .sm-film.sm-lit canvas{opacity:1}
+.sumi-ui .sm-film .sm-bar::before,.sumi-ui .sm-film .sm-bar::after{content:"";position:absolute;left:0;right:0;background:#14120f;transition:transform .9s}
+.sumi-ui .sm-film .sm-bar::before{top:0;height:7%}
+.sumi-ui .sm-film .sm-bar::after{bottom:0;height:15%}
+.sumi-ui .sm-film.sm-gone .sm-bar::before{transform:translateY(-100%)}
+.sumi-ui .sm-film.sm-gone .sm-bar::after{transform:translateY(100%)}
+.sumi-ui .sm-filmsay{position:absolute;left:20px;right:20px;bottom:0;height:15%;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(19px,2.5vw,30px);line-height:1.3;color:#f2ecdf;opacity:0;transition:opacity .7s;text-wrap:balance}
+.sumi-ui .sm-filmsay.sm-on{opacity:1}
+.sumi-ui .sm-film.sm-gone .sm-filmsay,.sumi-ui .sm-film.sm-gone .sm-skipall{opacity:0}
+.sumi-ui .sm-touch{position:absolute;inset:0;z-index:4;width:100%;border:0;background:none;font:inherit;color:var(--ink);cursor:pointer;pointer-events:auto;transition:opacity .4s}
+.sumi-ui .sm-touch.sm-gone{opacity:0;pointer-events:none}
+.sumi-ui .sm-touch:focus{outline:none}
+.sumi-ui .sm-touch i{position:absolute;left:var(--x);top:var(--y);width:92px;height:92px;margin:-46px 0 0 -46px;border:3px solid var(--red);border-radius:50%;animation:sm-touch 1.7s ease-out infinite}
+.sumi-ui .sm-touch span{position:absolute;left:var(--x);top:calc(var(--y) + 74px);transform:translateX(-50%);white-space:nowrap;padding:9px 18px;background:var(--paper);border:2px solid var(--ink);border-radius:6px;font-size:18px}
+@keyframes sm-touch{0%{transform:scale(.45);opacity:0}30%{opacity:1}100%{transform:scale(1.25);opacity:0}}

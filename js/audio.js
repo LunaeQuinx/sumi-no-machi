@@ -74,6 +74,13 @@ window.SUMI = window.SUMI || {};
       wind.gain.setTargetAtTime(0.045 + 0.03 * a, ac.currentTime, 1.2);
       windLp.frequency.setTargetAtTime(640 - 340 * a, ac.currentTime, 1.2);
     },
+    /* rain and rising water for the flood scene; set(rain, flood) takes 0..1 */
+    storm() {
+      if (!ac) return null;
+      const loop = (type, hz, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = hiss(4); s.loop = true; f.type = type; f.frequency.value = hz; f.Q.value = q; v.gain.value = 0; s.connect(f); f.connect(v); v.connect(amb); s.start(); return { s, f, v }; };
+      const fall = loop('highpass', 1500, 0.4), roar = loop('lowpass', 260, 0.8), wash = loop('bandpass', 620, 0.6), all = [fall, roar, wash], to = (p, x) => p.setTargetAtTime(Math.max(0, x), ac.currentTime, 0.25);
+      return { set(r, f) { to(fall.v.gain, 1.5 * r); to(roar.v.gain, 1.7 * f); to(wash.v.gain, 0.55 * f); to(wash.f.frequency, 420 + 420 * f); }, drum(x) { if (!muted) drum(x); }, pluck(d, w, x) { if (!muted) pluck(d, w, x); }, stop() { for (const o of all) { to(o.v.gain, 0); o.s.stop(ac.currentTime + 2); } } };
+    },
     toggleMute() {
       init(); muted = !muted;
       level();
