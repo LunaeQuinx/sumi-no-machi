@@ -143,7 +143,7 @@ window.SUMI = window.SUMI || {};
     const Snd = SUMI.Audio, el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
     const box = el('div', 'sm-film'), words = el('p', 'sm-filmsay'), skip = el('button', 'sm-b sm-line sm-skipall', 'Skip'); skip.type = 'button';
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'The story of the town'); words.setAttribute('aria-live', 'polite'); box.append(el('i', 'sm-bar'), words, skip); host.append(box);
-    let t = 0, line = '', live = true, last = 0, owed = 0, E = null, cv, over, o, art, T, z, k, dpr, W, H, mid, fin, storm = null;
+    let t = 0, line = '', live = true, paused = false, quiet = false, last = 0, owed = 0, E = null, cv, over, o, art, T, z, k, dpr, W, H, mid, fin, storm = null;
     const say = q => { if (q === line) return; line = q; if (q) words.textContent = q; words.classList.toggle('sm-on', !!q); };
     const finish = how => { if (!live) return; live = false; document.removeEventListener('visibilitychange', hush); if (storm) storm.stop(); box.classList.add('sm-gone'); setTimeout(() => { box.remove(); if (E) E.free(); }, 1300); done(how); };
     const hush = () => { if (storm && document.hidden) storm.set(0, 0); last = 0; };
@@ -202,13 +202,16 @@ window.SUMI = window.SUMI || {};
     }
     function step() {
       const was = t; t += STEP; if (t > RISE - 2.4 && t < 27) E.step(t);
-      if (sound()) { storm.set(0.3 * ss(7.4, 9, t) + 0.7 * ss(8, 13, t) - ss(20.5, 23.5, t), ss(RISE - 0.8, 15.5, t) * (1 - ss(19.5, 23.5, t))); for (const q of cues) if (was < q[0] && t >= q[0]) q[1](storm); }
+      if (!quiet && sound()) { storm.set(0.3 * ss(7.4, 9, t) + 0.7 * ss(8, 13, t) - ss(20.5, 23.5, t), ss(RISE - 0.8, 15.5, t) * (1 - ss(19.5, 23.5, t))); for (const q of cues) if (was < q[0] && t >= q[0]) q[1](storm); }
     }
     const me = {
       seek(to) { while (t < to) step(); draw(); return [cv, over, line]; },
-      get t() { return t; }, get live() { return live; }, get covers() { return live; }, skip: () => finish('skip')
+      get t() { return t; }, get live() { return live; }, skip: () => finish('skip'),
+      /* for js/dev.js */
+      get paused() { return paused; }, pause(on) { paused = on; if (on && storm) storm.set(0, 0); },
+      jump(to) { if (!E || !live) return; quiet = true; if (to < t) { t = 0; E.step(0); } while (t < to) step(); quiet = false; owed = 0; draw(); }
     };
-    const tick = at => { if (!live) return; if (last) owed = Math.min(owed + (at - last) / 1000, 0.1); last = at; try { while (owed >= STEP) { owed -= STEP; step(); } draw(); } catch (e) { console.error(e); return finish('fail'); } if (t >= END) return finish('end'); requestAnimationFrame(tick); };   // a slow phone runs a little slower, it does not skip
+    const tick = at => { if (!live) return; if (last && !paused) owed = Math.min(owed + (at - last) / 1000, 0.1); last = at; try { while (owed >= STEP) { owed -= STEP; step(); } draw(); } catch (e) { console.error(e); return finish('fail'); } if (t >= END) return finish('end'); requestAnimationFrame(tick); };   // a slow phone runs a little slower, it does not skip
     me.ready = ready().then(() => { if (live && !look.still) requestAnimationFrame(tick); }, e => { if (e !== 'over') { console.error(e); finish('fail'); } });
     return me;
   }

@@ -4,7 +4,8 @@ window.SUMI = window.SUMI || {};
   "use strict";
   const { DATA, Sim, Art, UI, Audio: Snd } = SUMI;
   const TAU = Math.PI * 2, HW = 32, HH = 16;
-  const SAVE_KEY = 'sumi-no-machi-ink-v1';   // its own save, apart from the first edition
+  const Dev = SUMI.Dev || null;        // js/dev.js, only there when the address ends in ?dev. It has saves of its own
+  const SAVE_KEY = Dev ? Dev.saveKey : 'sumi-no-machi-ink-v1';   // its own save, apart from the first edition
   const DAY_MS = 240000;
   // the ground is one big picture; phones get a slightly softer one to spare their memory
   const GROUND_SCALE = Math.min(screen.width, screen.height) < 700 ? 1.4 : 2;
@@ -110,7 +111,7 @@ window.SUMI = window.SUMI || {};
   /* ---------- people ---------- */
   function stepPeople(dt) {
     const roads = Object.keys(g.roads);
-    const want = Math.min(26, Math.ceil(Sim.info(g).pop / 3), Math.floor(roads.length * 0.7));
+    const want = Dev && Dev.crowd ? (roads.length ? Dev.crowd : 0) : Math.min(26, Math.ceil(Sim.info(g).pop / 3), Math.floor(roads.length * 0.7));
     people = people.filter(p => isRoad(p.x, p.y) && isRoad(p.tx, p.ty));
     if (people.length > want) people.length = want;
     while (people.length < want) {
@@ -270,8 +271,8 @@ window.SUMI = window.SUMI || {};
   function nightNow(t) {
     if (wash) return { night: 0, dusk: 0, fest: 0 };
     if (titled) return { night: 1, dusk: 0, fest: 0 };
-    const d = ((t - dayStart) % DAY_MS) / DAY_MS;   // every visit opens in the morning
-    const f = festK(t), night = smooth(0.58, 0.70, d) * (1 - smooth(0.92, 1, d));
+    const d = Dev && Dev.day != null ? Dev.day : ((t - dayStart) % DAY_MS) / DAY_MS;   // every visit opens in the morning
+    const f = Dev && Dev.fest ? 1 : festK(t), night = smooth(0.58, 0.70, d) * (1 - smooth(0.92, 1, d));
     return { night: Math.max(night, f), dusk: Math.exp(-Math.pow((d - 0.6) / 0.06, 2)) * (1 - f), fest: f };
   }
   const bucket = () => { const s = cam.z * DPR; return s <= 1 ? 1 : s <= 2 ? 2 : 3; };
@@ -357,6 +358,7 @@ window.SUMI = window.SUMI || {};
   }
 
   function draw(t) {
+    const bare = titled || (Dev && Dev.clean);   // no signs or bubbles
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.drawImage(back, 0, 0, W, H);
     if (groundDirty) bakeGround();
@@ -365,7 +367,7 @@ window.SUMI = window.SUMI || {};
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(ground, WORLD.x, WORLD.y, WORLD.w, WORLD.h);
 
-    if (!wash && !titled) drawPlotSigns();
+    if (!wash && !bare) drawPlotSigns();
     const n = nightNow(t);
 
     const editing = mode.mode !== 'normal';
@@ -425,20 +427,20 @@ window.SUMI = window.SUMI || {};
       Art.veil(ctx, W, H, c[0], c[1], k * k * (3 - 2 * k)); return;
     }
     worldTransform();
-    for (const b of order) {
+    if (!(Dev && Dev.clean)) for (const b of order) {
       if (b.state === 'building' || b.state === 'upgrading' || (b.state === 'busy' && selected === b.id)) timerBar(b, t);
     }
-    if (!editing && !titled) for (const b of order) {
+    if (!editing && !bare) for (const b of order) {
       const k = near && near.r.list.some(q => q.b === b) ? null : bubbleOf(b, t);   // the percentage takes the bubble's place
       if (k) { const [bx, by] = bubblePos(b); Art.drawBubble(ctx, bx, by, k, reduced ? 0 : t / 1000 + b.id * 0.7); }
     }
-    if (!editing && guest && guest.path && guest.way > 0 && g.visit) {
+    if (!editing && !(Dev && Dev.clean) && guest && guest.path && guest.way > 0 && g.visit) {
       const [x, y] = guestSpot(), v = Sim.visitor(g), s = reduced ? 0 : t / 1000;
       if (v.yes && v.ok) Art.drawBubble(ctx, x, y - 24, v.good, s); else Art.drawMark(ctx, x, y - 26, v.yes ? '…' : '!', s);
     }
-    if (!editing && !titled) for (const k of trekkers()) if (k.way > 0 && g.trips.some(q => q.id === k.id)) { const [x, y] = trekSpot(k); Art.drawMark(ctx, x, y - 26, '!', reduced ? 0 : t / 1000 + 1); }
+    if (!editing && !bare) for (const k of trekkers()) if (k.way > 0 && g.trips.some(q => q.id === k.id)) { const [x, y] = trekSpot(k); Art.drawMark(ctx, x, y - 26, '!', reduced ? 0 : t / 1000 + 1); }
     // a brand new player is shown the first thing worth tapping
-    if (!editing && !titled && !g.stats.collected.coins) {
+    if (!editing && !bare && !g.stats.collected.coins) {
       const b = order.find(k => k.state === 'ready');
       if (b) {
         const [bx, by] = bubblePos(b), hop = reduced ? 0 : Math.abs(Math.sin(t / 260)) * 5, y = by - 44 - hop;
@@ -456,6 +458,7 @@ window.SUMI = window.SUMI || {};
     }
     if (near) reachSigns(near);
     drawFloats(t);
+    if (Dev) { worldTransform(); Dev.overlay(ctx, t); }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (ascii && SUMI.ascii) SUMI.ascii(ctx, cv, W, H, n.night);
   }
@@ -852,7 +855,7 @@ window.SUMI = window.SUMI || {};
   let last = 0, uiAt = 0, saveAt = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (ts - last) / 1000), t = now(); last = ts;
+    const dt = Math.min(0.1, (ts - last) / 1000) * (Dev ? Dev.speed : 1), t = now(), work = Dev ? performance.now() : 0; last = ts;
     if (ts - uiAt > 200) { uiAt = ts; Sim.tick(g, t); pump(); if (ghost) checkGhost(); if (selected && !find(selected)) select(null); UI.update(g, t); SUMI.Intro.update(g); }
     if (ts - saveAt > 8000) { saveAt = ts; save(); }
     if (!reduced) stepPeople(dt);
@@ -861,6 +864,7 @@ window.SUMI = window.SUMI || {};
     if (titled && !reduced) cam.x = titled.x + Math.sin(ts / 9000) * 50;
     if (glide) { const k = smooth(glide.t0, glide.t0 + WASH_MS * 0.8, t); cam.x = glide.x + (glide.to[0] - glide.x) * k; cam.y = glide.y + (glide.to[1] - glide.y) * k; }
     if (!film) draw(t);                   // the film covers everything
+    if (Dev) Dev.frame(ts, performance.now() - work);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
@@ -881,7 +885,14 @@ window.SUMI = window.SUMI || {};
   document.getElementById('load').remove();
   requestAnimationFrame(frame);
 
-  SUMI.Main = { stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, get film() { return film; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
+  /* for js/dev.js: put another town in place of this one, and start Genbei at any lesson */
+  function swap(s) {
+    setMode({ mode: 'normal' }); select(null); g = Sim.create(s.g, now()); if (s.tour !== undefined) tour = s.tour; if (s.town !== undefined) town = tidy(s.town);
+    groundDirty = true; orderKey = ''; spansKey = null; people = []; floats = []; guest = null; treks.clear(); for (const k in hands) delete hands[k];
+    Sim.drain(g); UI.update(g, now()); save();
+  }
+  function lesson(n) { SUMI.Intro.stop(); if (n === 0) return opening(1); tour = n; save(); if (n < 9) SUMI.Intro.guide(n, api); }
+  SUMI.Main = { swap, lesson, toWorld, tileOf, pick, lookAt, refresh, repaint() { groundDirty = true; }, get titled() { return !!titled; }, stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, get film() { return film; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
   }
   Art.ready.then(start).catch(e => { console.error(e); document.getElementById('load').style.display = 'none'; document.getElementById('fail').style.display = 'grid'; });
 })();

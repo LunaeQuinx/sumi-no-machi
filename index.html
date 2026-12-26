@@ -45,6 +45,8 @@
 <script src="js/film.js"></script>
 <script src="js/title.js"></script>
 <script src="js/fishing.js"></script>
+<!-- the testing menu: only fetched when the address ends in ?dev -->
+<script>if (/[?&]dev(=|&|$)/.test(location.search)) document.write('<script src="js/dev-town.js"><\/script><script src="js/dev.js"><\/script>');</script>
 <script src="js/main.js"></script>
 <script>if (!window.SUMI || !SUMI.Art || !SUMI.Art.ready || !SUMI.UI || !SUMI.Intro || !SUMI.Title || !SUMI.Fishing) document.getElementById('fail').style.display = 'grid';</script>
 </body>

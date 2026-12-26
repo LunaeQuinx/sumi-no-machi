@@ -157,3 +157,11 @@ These replace the older numbers above.
 - `Sim.reach(g, buildingOrGhost)` lists the homes a decoration helps with the percent it really adds, or the decorations that help a home. A home never gets more than 50%.
 - A road over all four river rows becomes an arched bridge (`Art.arches`, `Art.archAt`, `Art.drawBridge`), drawn with the buildings so the boat passes under and people walk over. A road only part of the way is a low jetty and turns the boat back.
 - The story before a new town is `js/film.js` (`SUMI.Film.open(host, look, done)`), drawn live with WebGL, about 33 seconds. It starts from Begin (and from Menu, Hear Genbei's story again), ends by itself or with Skip/Escape, and ends on the huts in `DATA.START`, lined up with the opening camera: if START changes, check `SHIFT` and `town()` in film.js. Without WebGL, or with reduced motion, Genbei tells the longer `STORY` in `js/intro.js` instead. After it comes `Intro.story`; its last button spreads the colour by itself, then the lessons, which are unchanged.
+
+## Dev mode (js/dev.js)
+
+- For testing only. `index.html` writes its two script tags (`js/dev-town.js`, `js/dev.js`) only when the address has `?dev`, so players never download it.
+- It is loaded before `js/main.js` and gives it another save key (`SUMI.Dev.saveKey`: `sumi-no-machi-dev-1`, `-2`, `-3`, `-preview`). The real key `sumi-no-machi-ink-v1` is only ever read, for "Bring a copy of my real town".
+- The game must behave the same without it: every hook in `js/main.js` starts with `Dev &&` or `Dev ?`. The film has `pause` and `jump` for it.
+- Speed and skipped hours change `Date.now` inside dev mode only. Prices are changed in `SUMI.DATA` from a clean copy (`applyData`).
+- The robot player (`play`) uses the real rules on a town kept in memory. Always playing: level 30 after about 20 hours. Looking every 10 minutes: about 125 hours.
