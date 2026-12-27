@@ -239,13 +239,31 @@ window.SUMI = window.SUMI || {};
   }
   /* roads that only go part of the way are a low jetty, painted with the ground */
   function bridges(c, roads) {
-    const high = Art.arches(roads), has = (x, y) => !!roads[x + ',' + y], R = DATA.RIVER; c.lineJoin = c.lineCap = 'round';
-    for (const pass of [0, 1, 2]) for (const k in roads) {
+    const high = Art.arches(roads), has = (x, y) => !!roads[x + ',' + y], R = DATA.RIVER, DROP = 11; c.lineJoin = c.lineCap = 'round';
+    for (const pass of [0, 0.5, 1, 2]) for (const k in roads) {      // shadow, posts and edge, planks, rails
       const [x, y] = k.split(',').map(Number); if (!roads[k] || !wetRow(y)) continue;
       if (high.has(x)) { if (!pass) { c.fillStyle = 'rgba(24,34,42,.30)'; c.beginPath(); outline(c, [at(x + (high.has(x - 1) ? 0 : 0.10), y), at(x + (high.has(x + 1) ? 1 : 0.94), y), at(x + (high.has(x + 1) ? 1 : 0.94), y + 1), at(x + (high.has(x - 1) ? 0 : 0.10), y + 1)].map(p => [p[0] + 9, p[1] + 5])); c.fill(); } continue; }
       const q = shape(has, x, y, 0.08), up = q.n && y === R.y ? 0.30 : 0, down = q.s && y === R.y + R.h - 1 ? 0.30 : 0;   // where it meets a road, it rests on the bank
       const parts = q.parts.map(p => p.slice()); if (up) parts.push([q.l, y - up, q.r, y, false, 'bank']); if (down) parts.push([q.l, y + 1, q.r, y + 1 + down, false, 'bank']);
-      if (pass === 0) { c.fillStyle = 'rgba(24,34,42,.34)'; for (const p of parts) { c.beginPath(); outline(c, [at(p[0], p[1]), at(p[2], p[1]), at(p[2], p[3]), at(p[0], p[3])].map(o => [o[0] + 5, o[1] + 7])); c.fill(); } continue; }
+      if (pass === 0) { c.save(); c.beginPath(); outline(c, [at(-9, R.y), at(45, R.y), at(45, R.y + R.h - 0.12), at(-9, R.y + R.h - 0.12)]); c.clip();   // the shadow lies on the water only
+        c.fillStyle = 'rgba(24,34,42,.34)'; for (const p of parts) { if (p[5] === 'bank') continue; c.beginPath(); outline(c, [at(p[0], p[1]), at(p[2], p[1]), at(p[2], p[3]), at(p[0], p[3])].map(o => [o[0] + 3, o[1] + DROP + 2])); c.fill(); } c.restore(); continue; }
+      // a rail along every side with water beside it; the end of a jetty stays open. The last number says: this side faces us
+      const lines = [], acrossOnly = (q.w || q.e) && !q.n && !q.s, downOnly = !q.w && !q.e;
+      if (!q.n && !downOnly) lines.push([q.a0, q.t, q.a1, q.t, 0]); if (!q.s && !downOnly) lines.push([q.a0, q.b, q.a1, q.b, 1]);
+      if (!q.w && !acrossOnly) lines.push([q.l, q.b0 - up, q.l, q.b1 + down, 0]); if (!q.e && !acrossOnly) lines.push([q.r, q.b0 - up, q.r, q.b1 + down, 1]);
+      for (const o of q.open) { const a = o[1] < 0 ? q.l : q.r, b = o[2] < 0 ? q.t : q.b, a9 = o[1] < 0 ? x : x + 1, b9 = o[2] < 0 ? y - up : y + 1 + down; lines.push([a, b, a9, b, +(o[2] > 0)], [a, b, a, b9, +(o[1] > 0)]); }
+      if (pass === 0.5) {
+        const faces = lines.filter(p => p[4]); if (downOnly && !q.s) faces.push([q.l, q.b1, q.r, q.b1, 1]); if (acrossOnly && !q.e) faces.push([q.a1, q.t, q.a1, q.b, 1]);
+        for (const p of faces) {
+          const y0 = Math.max(y, Math.min(p[1], p[3])), y1 = Math.min(y + 1, Math.max(p[1], p[3])), A = at(p[0], p[1] === p[3] ? p[1] : y0), Z = at(p[2], p[1] === p[3] ? p[3] : y1);
+          for (const u of Math.abs(Z[0] - A[0]) > 12 ? [0.12, 0.88] : []) {
+            const f = [A[0] + (Z[0] - A[0]) * u, A[1] + (Z[1] - A[1]) * u]; for (const [col, lw] of [['rgba(28,20,16,.95)', 4.6], ['#6a4a36', 2.6]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(f[0], f[1]); c.lineTo(f[0], f[1] + DROP); c.stroke(); }
+            c.strokeStyle = 'rgba(250,248,238,.7)'; c.lineWidth = 1; c.beginPath(); c.ellipse(f[0], f[1] + DROP, 4.8, 2, 0, 0, 7); c.stroke();
+          }
+          c.fillStyle = '#5e3f29'; c.strokeStyle = 'rgba(30,20,16,.92)'; c.lineWidth = 0.9; c.beginPath(); outline(c, [A, Z, [Z[0], Z[1] + 4], [A[0], A[1] + 4]]); c.fill(); c.stroke();
+        }
+        continue;
+      }
       if (pass === 1) {
         c.strokeStyle = 'rgba(38,28,22,.70)'; c.lineWidth = 0.8;
         parts.forEach((p, z) => {
@@ -254,11 +272,6 @@ window.SUMI = window.SUMI || {};
         });
         continue;
       }
-      // a rail along every side with water beside it; the end of a jetty stays open
-      const lines = [], acrossOnly = (q.w || q.e) && !q.n && !q.s, downOnly = !q.w && !q.e;
-      if (!q.n && !downOnly) lines.push([q.a0, q.t, q.a1, q.t]); if (!q.s && !downOnly) lines.push([q.a0, q.b, q.a1, q.b]);
-      if (!q.w && !acrossOnly) lines.push([q.l, q.b0 - up, q.l, q.b1 + down]); if (!q.e && !acrossOnly) lines.push([q.r, q.b0 - up, q.r, q.b1 + down]);
-      for (const o of q.open) { const a = o[1] < 0 ? q.l : q.r, b = o[2] < 0 ? q.t : q.b, a9 = o[1] < 0 ? x : x + 1, b9 = o[2] < 0 ? y - up : y + 1 + down; lines.push([a, b, a9, b], [a, b, a, b9]); }
       lines.sort((p, o) => p[0] + p[1] + p[2] + p[3] - o[0] - o[1] - o[2] - o[3]);
       for (const p of lines) for (const [col, lw] of [['rgba(30,20,16,.92)', 3.2], ['#a13f2c', 1.7]]) {
         const A = at(p[0], p[1]), Z = at(p[2], p[3]), long = Math.abs(p[2] - p[0]) + Math.abs(p[3] - p[1]); c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (const z of [9, 5]) { c.moveTo(A[0], A[1] - z); c.lineTo(Z[0], Z[1] - z); }
@@ -294,8 +307,8 @@ window.SUMI = window.SUMI || {};
     for (const pass of [0, 1]) for (const k in roads) {
       const kind = roads[k]; if (kind !== 2 && kind !== 3) continue;
       const [x, y] = k.split(',').map(Number); if (wetRow(y)) continue; const q = shape((i, j) => !!roads[i + ',' + j], x, y, kind === 3 ? 0.10 : 0.13), seed = x * 37 + y;
-      if (!pass) {                                                                          // the shadow the timber throws on the ground
-        if (kind !== 3) continue; c.fillStyle = 'rgba(40,32,24,.34)'; c.beginPath(); for (const p of q.parts) outline(c, [at(p[0], p[1]), at(p[2], p[1]), at(p[2], p[3]), at(p[0], p[3])].map(o => [o[0] + 2, o[1] + 3])); c.fill(); continue;
+      if (!pass) {                                                                          // timber is set into the ground: dark damp earth close round it, the same on every side
+        if (kind !== 3) continue; for (const [lw, al] of [[9, 0.07], [5.5, 0.12], [2.6, 0.30]]) { c.strokeStyle = `rgba(52,42,28,${al})`; c.lineWidth = lw; c.beginPath(); for (const p of q.parts) outline(c, [at(p[0], p[1]), at(p[2], p[1]), at(p[2], p[3]), at(p[0], p[3])]); c.stroke(); } continue;
       }
       c.strokeStyle = 'rgba(40,34,30,.62)'; c.lineWidth = 0.8;
       q.parts.forEach((p, z) => {
@@ -304,6 +317,12 @@ window.SUMI = window.SUMI || {};
         else planks(p[0], p[1], p[2], p[3], p[4], Math.max(1, Math.round((p[4] ? p[2] - p[0] : p[3] - p[1]) * 7)), seed + z);
       });
       if (kind === 3 && q.open.length) { c.strokeStyle = 'rgba(38,28,20,.8)'; c.lineWidth = 1.3; c.beginPath(); outline(c, [at(q.l, q.t), at(q.r, q.t), at(q.r, q.b), at(q.l, q.b)]); c.stroke(); }   // the frame the arms rest on
+      if (kind === 3) for (let i = 0; i < 7; i++) {                                        // grass and a few pebbles lean over the edge
+        const side = [!q.n && [0, q.t], !q.s && [0, q.b], !q.w && [1, q.l], !q.e && [1, q.r]].filter(Boolean); if (!side.length) break;
+        const z = side[Math.floor(hs(seed + i, 61) * side.length)], u = 0.14 + 0.72 * hs(seed + i, 62), o = z[0] ? at(z[1], y + u) : at(x + u, z[1]);
+        if (hs(seed + i, 63) < 0.25) { c.fillStyle = '#b3ab9b'; c.strokeStyle = 'rgba(40,34,30,.6)'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(o[0], o[1], 2.6, 1.6, 0.2, 0, 7); c.fill(); c.stroke(); continue; }
+        c.strokeStyle = `rgba(${66 + 30 * hs(i, seed)},84,48,.9)`; c.lineWidth = 0.8; c.beginPath(); for (let g = -1; g < 2; g++) { c.moveTo(o[0] + g * 1.2, o[1] + 1); c.lineTo(o[0] + g * 2.4, o[1] - 3.5 - 2 * hs(i, g + 5)); } c.stroke();
+      }
     }
   }
 
