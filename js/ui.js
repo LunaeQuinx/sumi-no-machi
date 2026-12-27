@@ -138,8 +138,9 @@ window.SUMI = window.SUMI || {};
     if (!items.length) el.append(h('span', 'sm-amt', 'Free'));
     return { el, update(g) { for (const i of items) cls(i[1], 'sm-short', have(g, i[0][0]) < i[0][1]); } };
   }
+  const POWER = { work: n => 'all workshops work ' + n + '% faster', fest: n => 'festivals last ' + dur(n) + ' longer', homes: n => 'every home in town earns ' + n + '% more, above the limit' };
   function gives(d, lv) {
-    const out = [];
+    const out = pairs(d.power).map(p => POWER[p[0]](p[1]));
     if (lv.pop) out.push('+' + lv.pop + (lv.pop === 1 ? ' resident' : ' residents'));
     if (pairs(lv.out).length) out.push(list(lv.out) + (lv.cycleSec ? ' every ' + dur(lv.cycleSec) : ''));
     if (lv.charm) out.push('+' + lv.charm + ' charm' + (lv.radius ? ': homes within ' + lv.radius + ' tiles earn ' + Math.min(lv.charm, SUMI.Sim.CHARM_CAP) + '% more' + (lv.charm >= SUMI.Sim.CHARM_CAP ? ', the most a home can get' : '') : ''));
@@ -500,7 +501,8 @@ window.SUMI = window.SUMI || {};
         off(skip, !!skipWhy);
       }
       const cp = Number(i.charmPct) || 0;
-      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, ev = SUMI.Sim.feast(G), air = SUMI.Sim.sky(G), more = [air && ((air.homes && catOf(d) === 'home') || (air.goods && lv.out && air.goods.some(q => lv.out[q]))) ? air.name + ': ' + (air.homes ? '+' + air.pct + '% income' : 'works ' + air.pct + '% faster') : '', cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', ev && ev.good && lv.out && lv.out[ev.good] ? ev.name + ': +' + ev.pct + '% ' + resName(ev.good, 2) : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
+      const hp = SUMI.Sim.power(G, 'homes'), wp = SUMI.Sim.power(G, 'work');
+      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, ev = SUMI.Sim.feast(G), air = SUMI.Sim.sky(G), more = [air && ((air.homes && catOf(d) === 'home') || (air.goods && lv.out && air.goods.some(q => lv.out[q]))) ? air.name + ': ' + (air.homes ? '+' + air.pct + '% income' : 'works ' + air.pct + '% faster') : '', cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', catOf(d) === 'home' && hp ? 'Great Temple: +' + hp + '% income' : '', catOf(d) === 'work' && wp ? 'Drum Tower: works ' + wp + '% faster' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', ev && ev.good && lv.out && lv.out[ev.good] ? ev.name + ': +' + ev.pct + '% ' + resName(ev.good, 2) : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
       show(bonus, more); if (more) txt(bonus, more);
       if (up) {
         upWhy = i.canUpgrade ? '' : i.why || 'This cannot be upgraded right now.';
@@ -577,7 +579,7 @@ window.SUMI = window.SUMI || {};
     if (!root) return;
     if (f.id) return later(() => ({ kind: 'fest', label: f.name, nodes: [
       h('div', 'sm-big', kanji(f.kanji, 'sm-stamp'), h('h2', '', f.name), h('p', '', f.text)),
-      h('p', 'sm-mid', f.gives + ' for ' + dur(D().FESTIVAL.lastSec) + '.'), okBtn(f.button)] }));
+      h('p', 'sm-mid', f.gives + ' for ' + dur(SUMI.Sim.festLast(G)) + '.'), okBtn(f.button)] }));
     later(() => ({ kind: 'fest', label: 'Lantern festival', nodes: [
       h('div', 'sm-big', kanji('祭', 'sm-stamp'), h('h2', '', 'Lantern festival'), h('p', '', 'Tonight every street hangs up its lanterns.')),
       h('p', 'sm-mid', 'Homes pay ' + f.homePct + '% more until the lights go out.'),
@@ -818,12 +820,12 @@ window.SUMI = window.SUMI || {};
       if (f) (on ? E.mNo : E.bBuild).focus({ preventScroll: true });
     }
     if (on) {
-      txt(E.mNo, put && !mode.done ? 'Cancel' : 'Done');
+      txt(E.mNo, put ? 'Cancel' : 'Done');
       const d = mode.type && defOf(mode.type), nm = d ? d.name : 'building', rk = (D().ROADS || []).find(r => r.id === mode.road), rc = rk ? rk.cost : D().ROAD_COST;
       txt(E.mT, k === 'place' ? 'Building: ' + nm : k === 'move' ? 'Moving: ' + nm : k === 'road' ? 'Painting roads' : 'Erasing');
       const bad = mode.valid === false;
       txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? mode.note || 'Good spot. Tap or drag on the town to change it.' :
-        mode.why || (k === 'road' ? 'Drag across your land.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. Tap the ground under a building to remove it.'));
+        mode.why || (k === 'road' ? 'Slide across your land, then let go.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. Tap the ground under a building to remove it.'));
       cls(E.mS, 'sm-warn', bad); off(E.mYes, bad); show(E.mRot, put && !!mode.turns);
     } else pump();
   }

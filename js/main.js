@@ -23,6 +23,7 @@ window.SUMI = window.SUMI || {};
   const cam = { x: 0, y: 11 * 32, z: 1 };
   let groundDirty = true, order = [], stack = [], orderKey = '', floats = [], people = [];
   let mode = { mode: 'normal' }, ghost = null, selected = null, resetting = false, dayStart = Date.now();
+  let plan = null;                       // the road being slid out, not built yet
   let guest = null, tour = 9;          // tour: 0 the opening, 1..8 Genbei's lessons, 9 finished
   let wash = null;                     // the pale town of the opening: null, or { t0 } with t0 = when the colour starts to spread
   const WASH_MS = 3200;
@@ -487,6 +488,7 @@ window.SUMI = window.SUMI || {};
       ctx.globalAlpha = 0.85; const sp = Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0, ghost.flip); blit(sp, wx, wy); ctx.globalAlpha = 1;
       const low = iso(ghost.x + d.w - 1, ghost.y + d.h - 1)[1] + HH, foot = toScreen(centre(ghost)[0], low); UI.anchor(foot[0], foot[1], toScreen(0, wy - sp.ay + maskOf(sp).top * sp.h)[1], W, H);
     }
+    if (plan) drawPlan();
     if (near) reachSigns(near);
     drawFloats(t);
     if (Dev) { worldTransform(); Dev.overlay(ctx, t); }
@@ -571,6 +573,7 @@ window.SUMI = window.SUMI || {};
   function setMode(m) {
     mode = m;
     if (m.mode !== 'place' && m.mode !== 'move') ghost = null;
+    plan = null;
     if (m.mode !== 'normal') select(null);
     UI.setMode(m);
   }
@@ -579,7 +582,7 @@ window.SUMI = window.SUMI || {};
     if (DATA.BUILDINGS[ghost.type].shore) ghost.y = DATA.RIVER.y;      // it slides along the bank
     const r = Sim.canPlace(g, ghost.type, ghost.x, ghost.y, ghost.id, ghost.flip);
     ghost.ok = r.ok;
-    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, note: reachWords(ghost), turns: Art.turns(ghost.type), done: !!ghost.done });
+    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, note: reachWords(ghost), turns: Art.turns(ghost.type) });
   }
   function moveGhost(sx, sy) {
     const d = size(ghost), [wx, wy] = toWorld(sx, sy);
@@ -594,10 +597,10 @@ window.SUMI = window.SUMI || {};
     for (let j = 0; j < d.h; j++) if (isRoad(x - 1, y + j) || isRoad(x + d.w, y + j)) return true;
     return false;
   }
-  function bestSpot(type, from, face) {     // from: stay close to this tile. face: keep looking this way
-    const [cx, cy] = from || tileOf(cam.x, cam.y), def = DATA.BUILDINGS[type];
+  function bestSpot(type) {
+    const [cx, cy] = tileOf(cam.x, cam.y), def = DATA.BUILDINGS[type];
     let best = null, score = 1e9;
-    for (const flip of face !== undefined ? [face] : def.gate ? [0, 1] : [0]) {
+    for (const flip of def.gate ? [0, 1] : [0]) {
       const d = Sim.dim(type, flip);
       for (let x = 0; x <= N - d.w; x++) for (let y = 0; y <= N - d.h; y++) {
         if (!Sim.canPlace(g, type, x, y, null, flip).ok) continue;
@@ -606,7 +609,7 @@ window.SUMI = window.SUMI || {};
         if (s < score) { score = s; best = [x, y, flip]; }
       }
     }
-    return best || [clamp(cx, 0, N - def.w), def.shore ? DATA.RIVER.y : clamp(cy, 0, N - def.h), face || 0];
+    return best || [clamp(cx, 0, N - def.w), def.shore ? DATA.RIVER.y : clamp(cy, 0, N - def.h), 0];
   }
 
   /* ---------- what the UI can ask for ---------- */
@@ -652,12 +655,7 @@ window.SUMI = window.SUMI || {};
       const flip = +ghost.flip || 0, r = moving ? Sim.move(g, ghost.id, ghost.x, ghost.y, flip) : Sim.place(g, type, ghost.x, ghost.y, now(), flip);
       if (!r.ok) { fail(r); return r; }
       Snd.place();
-      // keep building the same thing until the player says Done; Genbei's lessons go one step at a time
-      const def = DATA.BUILDINGS[type], next = !moving && tour > 8 ? bestSpot(type, [r.b.x, r.b.y], flip) : null, more = next && Sim.canPlace(g, type, next[0], next[1], null, flip);
-      if (more && more.ok) {
-        ghost = { type, x: next[0], y: next[1], flip, done: true }; checkGhost();
-        const [sx, sy] = toScreen(...centre(ghost)); if (sx < 60 || sx > W - 60 || sy < 130 || sy > H - 170) lookAt(...centre(ghost));
-      } else { setMode({ mode: 'normal' }); if (more && def.max !== 1 && !def.gift) UI.toast(more.why); }
+      setMode({ mode: 'normal' });          // one building at a time; only roads and the eraser stay on
       refresh();
       if (!moving && DATA.BUILDINGS[type].needsRoad && !nearRoad(type, r.b.x, r.b.y, r.b.flip)) UI.toast('It needs a road beside it to open.');
       return r;
@@ -747,7 +745,7 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- input ---------- */
   const pts = new Map();
-  let drag = null, pinch = null, lastRoad = null;
+  let drag = null, pinch = null, lastRoad = null, rubbed = false;
   function hitSprite(b, wx, wy) {
     const sp = spriteOf(b), [nx, ny] = iso(b.x, b.y);
     const u = (wx - nx + sp.ax) / sp.w, v = (wy - ny + sp.ay) / sp.h;
@@ -790,19 +788,49 @@ window.SUMI = window.SUMI || {};
     select(null);
     if (inGrid(x, y)) { const p = plotOf(x, y), i = Sim.plotInfo(g, p); if (!i.owned) UI.plot(p, i); }
   }
-  function paintRoad(sx, sy) {
+  /* A road is planned while the finger slides and only built when it lifts: straight along one side of the tiles, then round one
+     corner, so it is always joined up however fast or shaky the slide is. It stops at the first thing in its way, or when the coins do. */
+  function planRoad(sx, sy) {
+    const at = tileOf(...toWorld(sx, sy)).map(v => clamp(v, 0, N - 1)); if (!plan) plan = { from: at, side: 0 };
+    const [ax, ay] = plan.from, [bx, by] = at; if (plan.to && plan.to[0] === bx && plan.to[1] === by) return; plan.to = at;
+    if (ax === bx && ay === by) plan.side = 0; else if (ay === by) plan.side = 1; else if (ax === bx) plan.side = 2; else if (!plan.side) plan.side = Math.abs(bx - ax) >= Math.abs(by - ay) ? 1 : 2;
+    const way = [], go = (x, y) => { const l = way[way.length - 1]; if (!l || l[0] !== x || l[1] !== y) way.push([x, y]); }, line = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) go(x0 + Math.sign(x1 - x0) * i, y0 + Math.sign(y1 - y0) * i); };
+    const turn = plan.side === 2 ? [ax, by] : [bx, ay]; line(ax, ay, ...turn); line(...turn, bx, by);
+    const cost = (DATA.ROADS.find(r => r.id === mode.road) || {}).cost || 0; let coins = g.coins, begun = false; plan.good = []; plan.fresh = []; plan.bad = []; plan.why = '';
+    for (const [x, y] of way) {
+      if (plan.why && begun) { plan.bad.push([x, y]); continue; }
+      const same = g.roads[x + ',' + y] === mode.road, r = same ? { ok: true } : Sim.canRoad(g, x, y, mode.road), poor = !same && r.ok && coins < cost;
+      if (r.ok && !poor) { begun = true; plan.why = ''; plan.good.push([x, y]); if (!same) { coins -= cost; plan.fresh.push([x, y]); } }
+      else { plan.why = poor ? 'Not enough coins for more.' : r.why; plan.bad.push([x, y]); }      // a slide may begin on a house: the road starts beside it
+    }
+    const n = plan.fresh.length, sum = n + (n === 1 ? ' tile, ' : ' tiles, ') + n * cost + ' coins.';
+    UI.setMode({ mode: 'road', road: mode.road, valid: !plan.why, why: plan.why ? (n ? sum + ' ' : '') + plan.why : n ? sum + ' Let go to build it.' : 'There is already a road here.' });
+  }
+  function dropPlan() { if (!plan) return; plan = null; UI.setMode(mode); }
+  function buildPlan() {
+    const p = plan; dropPlan(); if (!p) return false;
+    let n = 0; for (const [x, y] of p.fresh) { if (!Sim.setRoad(g, x, y, mode.road).ok) break; n++; }
+    if (n) { groundDirty = true; Snd.brush(); refresh(); } else if (p.why) fail(p);
+    return n > 0;
+  }
+  function drawPlan() {
+    for (const [x, y] of plan.good) diamond(x, y, 1, 1, 'rgba(93,115,80,.45)', '#5d7350');
+    for (const [x, y] of plan.bad) diamond(x, y, 1, 1, 'rgba(176,58,46,.30)', '#b03a2e');
+  }
+  function rub(sx, sy) {
     let [x, y] = tileOf(...toWorld(sx, sy));
-    if (mode.mode === 'erase') for (const d of decks) {           // an arched bridge is rubbed out where it is seen, not where it stands
+    for (const d of decks) {                                      // an arched bridge is rubbed out where it is seen, not where it stands
       const [wx, wy] = toWorld(sx, sy), p = iso(d.x, d.y); if (Math.abs(wx - p[0]) / HW + Math.abs(wy - p[1] + rise(d.x, d.y)) / HH <= 1) { x = d.x; y = d.y; }
     }
     const k = x + ',' + y;
     if (!inGrid(x, y) || k === lastRoad) return;
-    const start = lastRoad === null; lastRoad = k;
-    let r;
-    if (mode.mode === 'erase') { if (!isRoad(x, y)) return; r = Sim.clearRoad(g, x, y); }
-    else { if (g.roads[k] === mode.road) return; r = Sim.setRoad(g, x, y, mode.road); }
-    if (r.ok) { groundDirty = true; Snd.brush(); refresh(); } else if (start) fail(r);
+    lastRoad = k;
+    if (isRoad(x, y) && Sim.clearRoad(g, x, y).ok) { groundDirty = rubbed = true; Snd.brush(); }
   }
+  function rubTo(sx, sy) {                                         // every tile on the way, however far the finger jumped
+    const x0 = drag.lx, y0 = drag.ly, n = Math.max(1, Math.ceil(Math.hypot(sx - x0, sy - y0) / (8 * cam.z))); for (let i = 1; i <= n; i++) rub(x0 + (sx - x0) * i / n, y0 + (sy - y0) * i / n); drag.lx = sx; drag.ly = sy;
+  }
+  function endRub() { if (rubbed) { rubbed = false; refresh(); } }
   const painting = () => mode.mode === 'road' || mode.mode === 'erase';
 
   cv.addEventListener('pointerdown', e => {
@@ -812,15 +840,15 @@ window.SUMI = window.SUMI || {};
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) {
       const [a, b] = [...pts.values()];
-      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; drag = null; return;
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; drag = null; dropPlan(); endRub(); return;
     }
     if (pts.size > 2) return;
     const [wx, wy] = toWorld(e.clientX, e.clientY), [tx, ty] = tileOf(wx, wy);
     const d = ghost && size(ghost);
     const onGhost = d && tx >= ghost.x - 1 && ty >= ghost.y - 1 && tx <= ghost.x + d.w && ty <= ghost.y + d.h;
-    drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, paint: painting() && e.button === 0, ghost: onGhost };
+    drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, lx: e.clientX, ly: e.clientY, moved: false, paint: painting() && e.button === 0, ghost: onGhost };
     lastRoad = null;
-    if (drag.paint && e.pointerType === 'mouse') paintRoad(e.clientX, e.clientY);
+    if (drag.paint && mode.mode === 'road') planRoad(e.clientX, e.clientY); else if (drag.paint && e.pointerType === 'mouse') rub(e.clientX, e.clientY);
   });
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
@@ -832,26 +860,27 @@ window.SUMI = window.SUMI || {};
     }
     if (!drag) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-    if (!drag.moved && drag.paint) paintRoad(drag.x, drag.y);
+    if (!drag.moved && drag.paint && mode.mode === 'erase') rub(drag.x, drag.y);
     drag.moved = true;
-    if (drag.paint) paintRoad(e.clientX, e.clientY);
+    if (drag.paint) { if (mode.mode === 'road') planRoad(e.clientX, e.clientY); else if (mode.mode === 'erase') rubTo(e.clientX, e.clientY); }
     else if (drag.ghost) moveGhost(e.clientX, e.clientY);
     else { cam.x = drag.cx - (e.clientX - drag.x) / cam.z; cam.y = drag.cy - (e.clientY - drag.y) / cam.z; limitCam(); }
   });
   function lift(e, cancelled) {
     if (!pts.delete(e.pointerId)) return;
     if (pinch) { if (!pts.size) pinch = null; drag = null; return; }
-    if (drag && !drag.moved && !cancelled) {
-      if (drag.paint) paintRoad(e.clientX, e.clientY);
+    const built = cancelled ? dropPlan() : buildPlan();
+    if (drag && !drag.moved && !cancelled && !built) {
+      if (drag.paint && mode.mode === 'erase') rub(e.clientX, e.clientY);
       tap(e.clientX, e.clientY);
     }
-    drag = null;
+    drag = null; endRub();
   }
   cv.addEventListener('pointerup', e => lift(e, false));
   cv.addEventListener('pointercancel', e => lift(e, true));
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-clamp(e.deltaY, -120, 120) * 0.0016)); }, { passive: false });
-  window.addEventListener('blur', () => { pts.clear(); drag = null; pinch = null; });
+  window.addEventListener('blur', () => { pts.clear(); drag = null; pinch = null; dropPlan(); endRub(); });
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|BUTTON|TEXTAREA/.test(e.target.tagName)) return;
     const s = 40 / cam.z;
@@ -968,7 +997,7 @@ window.SUMI = window.SUMI || {};
     Sim.drain(g); UI.update(g, now()); save();
   }
   function lesson(n) { SUMI.Intro.stop(); if (n === 0) return opening(1); tour = n; save(); if (n < 9) SUMI.Intro.guide(n, api); }
-  SUMI.Main = { swap, lesson, toWorld, tileOf, pick, lookAt, refresh, repaint() { groundDirty = true; }, get titled() { return !!titled; }, stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, get film() { return film; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get people() { return people; } };
+  SUMI.Main = { swap, lesson, toWorld, tileOf, pick, lookAt, refresh, repaint() { groundDirty = true; }, get titled() { return !!titled; }, stepGuest, stepTreks, trekkers, trekSpot, stepHelpers, hands, get guest() { return guest; }, get tour() { return tour; }, get wash() { return wash; }, get film() { return film; }, guestSpot, api, cam, save, draw, tap, dayStart, toScreen, iso, centre, get mode() { return mode; }, get ghost() { return ghost; }, get plan() { return plan; }, get people() { return people; } };
   }
   Art.ready.then(start).catch(e => { console.error(e); document.getElementById('load').style.display = 'none'; document.getElementById('fail').style.display = 'grid'; });
 })();

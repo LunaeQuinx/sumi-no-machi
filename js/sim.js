@@ -164,7 +164,7 @@ window.SUMI = window.SUMI || {};
     g.buildings.forEach(function (o) {
       if (o.id === s.id) return;
       var other = lvOf(o);
-      if (home) { if (finished(o) && other.charm > 0 && other.radius > 0 && distance(o, s) <= other.radius) { list.push({ b: o, gain: other.charm }); pct += other.charm; } return; }
+      if (home) { if (finished(o) && other.charm > 0 && other.radius > 0 && distance(o, s) <= other.radius) { list.push({ b: o, gain: Math.min(CHARM_CAP, other.charm) }); pct += other.charm; } return; }
       if (defOf(o.type).cat !== 'home' || distance(s, o) > lv.radius) return;
       var n = 0;
       g.buildings.forEach(function (k) { if (k !== o && k.id !== s.id && finished(k)) { var q = lvOf(k); if (q.charm > 0 && q.radius > 0 && distance(k, o) <= q.radius) n += q.charm; } });
@@ -172,9 +172,15 @@ window.SUMI = window.SUMI || {};
     });
     return { home: home, radius: home ? 0 : lv.radius, charm: lv.charm || 0, list: list, pct: Math.min(CHARM_CAP, pct), cap: CHARM_CAP };
   }
+  // What the great landmarks do for the whole town (def.power), as long as they stand beside a road:
+  // work = workshops are that many percent faster, fest = festivals last that many seconds longer, homes = percent more coins, above CHARM_CAP.
+  function power(g, kind) {
+    return g.buildings.reduce(function (n, b) { var p = defOf(b.type).power; return n + (p && p[kind] && finished(b) && onRoad(g, b) ? p[kind] : 0); }, 0);
+  }
+  function festLast(g) { return D().FESTIVAL.lastSec + power(g, 'fest'); }
   function outputOf(g, b) {
     var lv = lvOf(b, b.held || b.lvl), pct = charmPct(g, b), out = {};
-    if (festive(g) && defOf(b.type).cat === 'home') pct += D().FESTIVAL.homePct;
+    if (defOf(b.type).cat === 'home') pct += power(g, 'homes') + (festive(g) ? D().FESTIVAL.homePct : 0);
     var ev = feast(g), w = sky(g);
     if (w && w.homes && defOf(b.type).cat === 'home') pct += w.pct;
     for (var k in lv.out) if (own(lv.out, k)) out[k] = k === 'coins' ? Math.round(lv.out[k] * (100 + pct) / 100) : ev && ev.good === k ? Math.ceil(lv.out[k] * (100 + ev.pct) / 100) : lv.out[k];
@@ -195,13 +201,15 @@ window.SUMI = window.SUMI || {};
     if (isAuto(defOf(b.type), lvOf(b))) begin(b, 'busy', t, b.prog); else rest(b, t);
     delete b.prog;
   }
-  // Good weather: a workshop it suits gets pct percent more done in the same time.
+  // Good weather: a workshop it suits gets pct percent more done in the same time. The Drum Tower does that for all of them, always.
   function hurry(g, from, to) {
-    var w = g.sky && skyDef(g.sky.kind); if (!w || !w.goods) return;
-    var more = Math.round((Math.min(to, g.sky.t1) - Math.max(from, g.sky.t0)) * w.pct / 100); if (!(more > 0)) return;
+    var w = g.sky && skyDef(g.sky.kind), more = w && w.goods ? Math.max(0, Math.round((Math.min(to, g.sky.t1) - Math.max(from, g.sky.t0)) * w.pct / 100)) : 0;
+    var drum = power(g, 'work'), all = Math.floor(to * drum / 100) - Math.floor(from * drum / 100);      // counted from the clock, so short steps do not round it away
+    if (!more && !all) return;
     g.buildings.forEach(function (b) {
       if (b.state !== 'busy' || paused(g, b) || b.t1 <= from) return;
-      var out = lvOf(b).out || {}; if (w.goods.some(function (k) { return own(out, k); })) { b.t0 -= more; b.t1 -= more; }
+      var out = lvOf(b).out || {}, n = (defOf(b.type).cat === 'work' ? all : 0) + (more && w.goods.some(function (k) { return own(out, k); }) ? more : 0);
+      b.t0 -= n; b.t1 -= n;
     });
   }
   // Brings the world from g.now to now.
@@ -258,7 +266,7 @@ window.SUMI = window.SUMI || {};
     g.buildings.forEach(function (b) {
       var lv = lvOf(b, b.held || b.lvl), def = defOf(b.type);
       if (b.state !== 'ready' || !isAuto(def, lv) || !(lv.out.coins > 0) || !onRoad(g, b)) return;
-      n += Math.max(0, Math.floor(sec / lv.cycleSec) - 1) * Math.round(lv.out.coins * (100 + charmPct(g, b)) / 100);
+      n += Math.max(0, Math.floor(sec / lv.cycleSec) - 1) * Math.round(lv.out.coins * (100 + charmPct(g, b) + (def.cat === 'home' ? power(g, 'homes') : 0)) / 100);
     });
     if (!n) return null;
     add(g, 'coins', n);
@@ -343,7 +351,7 @@ window.SUMI = window.SUMI || {};
     if (g.sky || g.now < g.skyAt) return;
     if (g.now - g.skyAt > 60000) { g.skyAt = g.now + 60000 + Math.round(roll(g) * 180000); return; }       // the game was closed: do not greet everyone with weather
     if (g.fest) { g.skyAt = g.fest.t1 + 60000; return; }
-    if (F && g.festAt != null && g.festAt - g.now < W.lastSec * 1000) { g.skyAt = Math.max(g.now, g.festAt) + F.lastSec * 1000 + 60000; return; }
+    if (F && g.festAt != null && g.festAt - g.now < W.lastSec * 1000) { g.skyAt = Math.max(g.now, g.festAt) + festLast(g) * 1000 + 60000; return; }
     var can = W.kinds.filter(function (k) { return k.id !== g.lastSky && (!k.fish || !!dockOf(g)); }), kind = g.skies ? can[Math.floor(roll(g) * can.length)].id : W.kinds[0].id;
     g.sky = { kind: kind, t0: g.now, t1: g.now + W.lastSec * 1000 }; g.skies++; g.lastSky = kind;
     emit(g, { type: 'sky', state: 'start', kind: kind });
@@ -391,7 +399,7 @@ window.SUMI = window.SUMI || {};
       if (g.festAt == null) g.festAt = g.now + F.firstSec * 1000;
       if (g.fest && g.now >= g.fest.t1) { var over = g.fest.kind || ''; g.fest = null; g.festAt = g.now + F.everySec * (D().EVENTS ? 500 : 1000); emit(g, { type: 'festival', state: 'end', kind: over }); }
       if (!g.fest && g.now >= g.festAt) {
-        g.fest = { t0: g.now, t1: g.now + F.lastSec * 1000 }; var kind = nextFeast(g); g.feasts++;
+        g.fest = { t0: g.now, t1: g.now + festLast(g) * 1000 }; var kind = nextFeast(g); g.feasts++;
         if (kind) { g.fest.kind = kind; g.lastFeast = kind; }
         emit(g, { type: 'festival', state: 'start', kind: kind });
       }
@@ -437,7 +445,10 @@ window.SUMI = window.SUMI || {};
       if (r.ink) g.visit.reward.ink = 1;
       if (v.yes) g.visit.yes = 1;
     }
-    if (F && isObj(s.fest) && isNum(s.fest.t1)) { var t1 = far(s.fest.t1, F.lastSec); g.fest = { t0: t1 - F.lastSec * 1000, t1: t1 }; if (eventDef(s.fest.kind)) g.fest.kind = s.fest.kind; }
+    if (F && isObj(s.fest) && isNum(s.fest.t1)) {
+      var most = F.lastSec, k; for (k in D().BUILDINGS) most += (D().BUILDINGS[k].power || {}).fest || 0;
+      var t1 = far(s.fest.t1, most); g.fest = { t0: clamp(isNum(s.fest.t0) ? Math.round(s.fest.t0) : t1, t1 - most * 1000, t1 - F.lastSec * 1000), t1: t1 };
+      if (eventDef(s.fest.kind)) g.fest.kind = s.fest.kind; }
     g.feasts = count(s.feasts, 0); g.lastFeast = eventDef(s.lastFeast) ? s.lastFeast : '';
     loadSky(g, s);
   }
@@ -1016,9 +1027,9 @@ window.SUMI = window.SUMI || {};
   function drain(g) { var e = g.events; g.events = []; return e; }
 
   window.SUMI.Sim = { CHARM_CAP: CHARM_CAP,
-    create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
+    create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, canRoad: canRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
     claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, wet: wet, reach: reach, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,
-    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, feast: feast, sky: sky, earnAway: earnAway, at: at, drain: drain
+    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, feast: feast, sky: sky, power: power, festLast: festLast, earnAway: earnAway, at: at, drain: drain
   };
 })();

@@ -361,6 +361,17 @@
     g = S.create(JSON.parse(snap(g)), t); g.sky = null; g.fest = null; g.skyAt = t + 5 * s; g.festAt = t + 9e9; S.tick(g, t + 3600 * s); ok(!S.sky(g), 'no weather the moment you come back'); var old = JSON.parse(snap(S.create(null, T))); ['sky', 'skyAt', 'skies', 'lastSky', 'told'].forEach(function (k) { delete old[k]; }); eq(S.create(old, T).sky, null);
     [{ kind: 'x', t1: T }, 7, { kind: 'rain', t1: 'x' }].forEach(function (bad) { old.sky = bad; eq(S.create(old, T).sky, null); });
   });
+  test('real data: the great landmarks help the whole town, only when finished and beside a road', function () {
+    SUMI.DATA = REAL; var road = function (g, x, y) { g.roads[x + ',' + y] = 1; }, make = function (type, state) { var g = S.create(null, T); g.roads = {}; g.buildings = [{ id: 1, type: type, x: 6, y: 6, lvl: 1, state: state || 'idle', t0: T, t1: T + 9e9 }]; road(g, 6, 5); g.now = T; return g; };
+    [['drum', 'work', 10], ['bell', 'fest', 60], ['temple', 'homes', 10]].forEach(function (q) { var g = make(q[0]); eq(S.power(g, q[1]), q[2]); g.buildings[0].state = 'upgrading'; eq(S.power(g, q[1]), q[2]); g.buildings[0].state = 'building'; eq(S.power(g, q[1]), 0); g.buildings[0].state = 'idle'; g.roads = {}; eq(S.power(g, q[1]), 0); });
+    [1000, 16, 7].forEach(function (step) {      // the same gain however short the steps are
+      var g = make('drum'), t = T, p = { id: 2, type: 'paddy', x: 12, y: 6, lvl: 3, state: 'busy', t0: T, t1: T + 110 * s, held: 0 }, n = { id: 3, type: 'noodle', x: 15, y: 6, lvl: 1, state: 'busy', t0: T, t1: T + 110 * s }; g.buildings.push(p, n); road(g, 12, 5); road(g, 15, 5); g.sky = null; g.skyAt = T + 9e9; g.festAt = T + 9e9;
+      while (p.state === 'busy' && t < T + 200 * s) { t += step; S.tick(g, t); } ok(Math.abs(t - T - 100 * s) <= step + 20, 'paddy ' + (t - T) + ' by ' + step); eq(n.state, 'busy', 'shops keep their pace');
+    });
+    var g = make('temple'), h = { id: 2, type: 'manor', x: 12, y: 6, lvl: 1, state: 'busy', t0: T, t1: T + 9e9 }; g.buildings.push(h); road(g, 12, 5); var i = S.buildingInfo(g, h, T), coins = REAL.BUILDINGS.manor.levels[0].out.coins; eq([i.charmPct, i.outNow.coins], [50, Math.round(coins * 1.6)]);
+    g = make('bell'); g.level = 34; g.xp = REAL.LEVEL_XP[33]; g.festAt = T + s; g.visitAt = T + 9e9; S.tick(g, T + 2 * s); eq(g.fest.t1 - g.fest.t0, (REAL.FESTIVAL.lastSec + 60) * s); var b = S.create(JSON.parse(snap(g)), T + 2 * s); eq([b.fest.t0, b.fest.t1], [g.fest.t0, g.fest.t1]);
+    var o = JSON.parse(snap(g)); delete o.fest.t0; b = S.create(o, T + 2 * s); ok(b.fest.t0 < b.fest.t1 && b.fest.t1 <= g.fest.t1); o.fest.t1 = T + 9e9; b = S.create(o, T + 2 * s); ok(b.fest.t1 <= T + 2 * s + (REAL.FESTIVAL.lastSec + 60) * s, 'never endless');
+  });
   test('the version is the newest patch note, and they go down in order', function () {
     var N = REAL.NEWS, num = function (v) { return v.split('.').reduce(function (a, p, i) { return a + p * [1e6, 1e3, 1][i]; }, 0); }; eq(REAL.VERSION, N[0].v); N.forEach(function (n, i) { ok(/^\d+\.\d+(\.\d+)?$/.test(n.v) && n.date && n.title && n.items.length, n.v); if (i) ok(num(n.v) < num(N[i - 1].v), n.v); });
   });

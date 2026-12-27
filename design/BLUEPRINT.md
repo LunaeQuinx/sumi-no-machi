@@ -173,7 +173,7 @@ These replace the older numbers above.
 - **Roads.** Every arm reaches the edge of its tile and has the same width. Corners and crossings are a middle piece plus short arms (`shape()` in ink.js, used by roads and jetties). An arched bridge must never rise faster than 16 px a tile, or its far end hides behind itself; next to a low path on the water it is drawn low (`Art.arches`) so the two meet.
 - **Away.** `Sim.earnAway(g, ms)` pays homes for later rounds: at most `DATA.OFFLINE.hours`, at `DATA.OFFLINE.share` of their pace, coins only. Called once after loading and when a hidden page comes back.
 - **Events.** `g.fest.kind` names one of `DATA.EVENTS`; without it the festival is the lanterns. `Sim.feast(g)` gives the event, `Sim.festive(g)` is true only for the lanterns. They take turns.
-- **Modes.** Placing repeats until Done, except during Genbei's lessons. Erasing makes the town see-through and asks before a building goes. Buttons for placing sit in `.sm-near`, moved by `UI.anchor`.
+- **Modes.** Placing ends after one building (the owner's choice); roads and erasing stay on until Done. A road is planned while the finger slides (`planRoad`: straight, then one corner, stops at the first obstacle or when the coins run out) and built on release (`buildPlan`). The eraser fills in the tiles between two pointer events and saves once at the end. Erasing makes the town see-through and asks before a building goes. Buttons for placing sit in `.sm-near`, moved by `UI.anchor`.
 - **Top bar.** Under 1000 px wide the goods fold into a list. `--under` is the measured bottom of the bar; hang things from it.
 - **Feedback.** `api.sendNote` posts to Formspree. It is the only thing the game sends anywhere, only when Send is pressed, and the dialog lists what goes along. Tests must replace `fetch`.
 - `DATA.VERSION` goes up with every release. The ASCII view is gone.
@@ -197,4 +197,5 @@ These replace the older numbers above.
 ## Version 1.4 (levels 31 to 35)
 
 - Lion-dog 31, smith 32, cedar 33, bell 34, Great Temple 35 (4x4, three levels, the biggest charm in the game). Requests `g_smith`, `g_charm`, `g_bell`, `g_temple` follow `e_last`.
+- **Powers** (`power` on a building, `Sim.power(g, kind)`): Drum Tower `work: 10`, Temple Bell `fest: 60` seconds, Great Temple `homes: 10`, added after `CHARM_CAP`. They work once the place is finished and beside a road. An upgrade does not make them stronger or stop them.
 - A town that was already at level 30 keeps its extra experience, so it may rise a level or more the first time it is opened.

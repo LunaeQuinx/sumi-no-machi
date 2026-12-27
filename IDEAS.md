@@ -55,7 +55,7 @@ Built in 1.1:
 - 20 buttons beside the building
 - 21 charm labels never overlap
 - 23 same shadow for every unknown fish
-- 27 stay in building or erasing until Done
+- 27 stay in erasing (and roads) until Done. Buildings did this in 1.1; the owner found it odd, so since 1.4 only roads and erasing do
 - 29 locked river under mist, and the land window mentions the water
 - See-through erasing (instead of 1, turning the map)
 

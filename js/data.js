@@ -440,7 +440,7 @@
     },
     drum: {
       name: 'Drum Tower', kanji: '太鼓櫓', cat: 'landmark', w: 2, h: 2,
-      cost: { coins: 260000, wood: 380, cloth: 140, ink: 10 }, buildSec: 1500, unlock: 24, xp: 3000, max: 1, needsRoad: true,
+      cost: { coins: 260000, wood: 380, cloth: 140, ink: 10 }, buildSec: 1500, unlock: 24, xp: 3000, max: 1, needsRoad: true, power: { work: 10 },
       desc: 'It tells the town the hour, whether the town asked or not.',
       levels: [
         { charm: 80, radius: 8, out: { ink: 5 }, cycleSec: 1500, cycleXp: 60, upCost: { coins: 380000, wood: 520, cloth: 220 }, upSec: 1800 },
@@ -506,7 +506,7 @@
     },
     bell: {
       name: 'Temple Bell', kanji: '鐘楼', cat: 'landmark', w: 2, h: 2,
-      cost: { coins: 1400000, wood: 800, cloth: 400, ink: 20 }, buildSec: 2400, unlock: 34, xp: 9000, max: 1, needsRoad: true,
+      cost: { coins: 1400000, wood: 800, cloth: 400, ink: 20 }, buildSec: 2400, unlock: 34, xp: 9000, max: 1, needsRoad: true, power: { fest: 60 },
       desc: 'One deep note at sunset. You feel it before you hear it.',
       levels: [
         { charm: 140, radius: 10, out: { ink: 8 }, cycleSec: 1500, cycleXp: 160, upCost: { coins: 1600000, wood: 1100, cloth: 550 }, upSec: 3000 },
@@ -515,7 +515,7 @@
     },
     temple: {
       name: 'Great Temple', kanji: '大寺', cat: 'landmark', w: 4, h: 4,
-      cost: { coins: 2500000, wood: 1500, cloth: 800, ink: 30 }, buildSec: 3600, unlock: 35, xp: 15000, max: 1, needsRoad: true,
+      cost: { coins: 2500000, wood: 1500, cloth: 800, ink: 30 }, buildSec: 3600, unlock: 35, xp: 15000, max: 1, needsRoad: true, power: { homes: 10 },
       desc: 'A hall wide enough for everybody. That was always the plan.',
       levels: [
         { charm: 260, radius: 12, out: { ink: 15 }, cycleSec: 1500, cycleXp: 250, upCost: { coins: 3000000, wood: 1800, cloth: 1000 }, upSec: 3600 },
@@ -907,7 +907,10 @@
       'Five more levels: the town now grows to level 35.',
       'The Great Temple, the biggest building so far. It grows twice.',
       'Also new: Stone Lion-Dog, Swordsmith, Great Cedar and Temple Bell.',
+      'Three landmarks now help the whole town. Drum Tower: workshops 10% faster. Temple Bell: festivals 1 minute longer. Great Temple: every home earns 10% more, even above the usual limit.',
       'Four new requests, and Genbei’s last promise.',
+      'Building is one at a time again. Only roads and erasing stay on until you press Done.',
+      'Roads: slide to see the road and its price first, let go to build it. No more gaps or stray tiles.',
       'Fixed: big landmarks now say how much more homes really earn (50% at most).'] },
     { v: '1.3', date: '27 December 2026', title: 'Ten new places', items: [
       'Something new at every level from 15 to 29.',
