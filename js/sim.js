@@ -633,18 +633,19 @@ window.SUMI = window.SUMI || {};
     g.stats.built = count(st.built, 0);
     (data.HELPERS || []).forEach(function (h) { if (isObj(s.helpers) && s.helpers[h.id] === true) g.helpers[h.id] = true; });
 
+    loadOutings(g, s);      // before the requests: some of them count trips and fish
     var q = isObj(s.quests) ? s.quests : {}, done = Array.isArray(q.done) ? q.done : [], act = Array.isArray(q.active) ? q.active : [];
     done.forEach(function (id) { if (typeof id === 'string' && questDef(id) && g.quests.done.indexOf(id) < 0) g.quests.done.push(id); });
     for (i = 0; i < act.length && g.quests.active.length < MAX_ACTIVE; i++) {
       var a = act[i], d = isObj(a) && typeof a.id === 'string' ? questDef(a.id) : null;
       if (!d || !knownKind(d.need) || g.quests.done.indexOf(a.id) >= 0 || activeQuest(g, a.id)) continue;
       if (d.after && g.quests.done.indexOf(d.after) < 0) continue;
-      var c = counter(g, d.need), e = { id: a.id, base: Math.min(c, count(a.base, c)) };
+      // up to 1.4 a reload lost the starting number of trip and fishing requests, so those now count everything done so far
+      var c = counter(g, d.need), lost = /^(trip|catch)$/.test(d.need.kind) ? 0 : c, e = { id: a.id, base: Math.min(c, count(a.base, lost)) };
       if (a.told) e.told = 1;
       g.quests.active.push(e);
     }
     loadWander(g, s);
-    loadOutings(g, s);
     back.forEach(function (t) { g.gifts[t] = (g.gifts[t] || 0) + 1; });
     return g;
   }

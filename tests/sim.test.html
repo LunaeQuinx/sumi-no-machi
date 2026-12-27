@@ -323,6 +323,16 @@
       S.drain(g); g = S.create(JSON.parse(snap(g)), t + 301 * s); S.tick(g, t + 301 * s); eq(S.drain(g).filter(function (e) { return e.type === 'trip'; }).length, 1); S.tick(g, t + 302 * s); eq(S.drain(g).filter(function (e) { return e.type === 'trip'; }).length, 0); eq(S.create(JSON.parse(snap(g)), t + 303 * s).trips.length, 3);
       for (i = 0; i < 300; i++) { t += 9e6; if (i) S.sendTrip(g, 'temple', t - 8e6); r = S.claimTrip(g, 'temple', t); ok(r.ok && r.says && r.gain.ink > 0, 'claimed'); if (r.good) good++; else bad++; } ok(bad > 20 && good > bad, good + ' good, ' + bad + ' bad'); ok(g.gifts.fox > 30, 'foxes ' + g.gifts.fox); eq(g.stats.trips, 300);
     });
+    test('real data: trip and fishing requests still count after the game is closed and opened', function () {
+      SUMI.DATA = REAL; var ids = ['d_trip', 'd_catch', 'd_trips'], need = {}, t = T, i, g; REAL.QUESTS.forEach(function (q) { need[q.id] = q.need; });
+      var town = function () { var q = S.create(null, T); q.level = 18; q.xp = REAL.LEVEL_XP[17]; q.stats.trips = 4; q.stats.caught = 7; q.quests = { done: REAL.QUESTS.map(function (d) { return d.id; }).filter(function (d) { return ids.indexOf(d) < 0; }), active: ids.map(function (d) { return { id: d, base: d === 'd_catch' ? 7 : 4 }; }) }; return q; };
+      var again = function (q, at) { return S.create(JSON.parse(snap(q)), at); }, have = function (q) { return ids.map(function (d) { return S.questInfo(q, d).have; }); };
+      g = again(town(), T); eq(g.quests.active.map(function (a) { return a.base; }), [4, 7, 4], 'starting numbers kept'); eq(have(g), [0, 0, 0]);
+      for (i = 0; i < 6; i++) { ok(S.sendTrip(g, 'fishers', t).ok, 'sent'); t += 400 * s; g = again(g, t); ok(S.claimTrip(g, 'fishers', t).ok, 'home'); g = again(g, t); eq(have(g), [1, 0, i + 1], 'trip ' + i); }
+      g.stats.caught += need.d_catch.n; g = again(g, t); ids.forEach(function (d) { ok(S.claimQuest(g, d, t).ok, 'claimed ' + d); });
+      // a town saved by 1.4 or older has lost the starting number: everything done so far counts
+      g = JSON.parse(snap(town())); g.quests.active.forEach(function (a) { a.base = null; }); g = S.create(g, T); eq(have(g), [1, need.d_catch.n, 4]); ok(S.claimQuest(g, 'd_trip', T).ok, 'stuck request claimed'); ok(S.sendTrip(g, 'fishers', T).ok); S.claimTrip(g, 'fishers', T + 400 * s); eq(S.questInfo(g, 'd_trips').have, 5);
+    });
     test('real data: a town from the smaller map keeps its land and buildings', function () {
       SUMI.DATA = REAL; var old = { v: 2, now: T, coins: 5000, ink: 9, level: 9, xp: REAL.LEVEL_XP[8], plots: [5, 9, 4, 15, 3], goods: { rice: 4 }, roads: { '8,9': 1, '20,20': 2 }, buildings: [{ id: 1, type: 'hut', x: 7, y: 10 }, { id: 2, type: 'shrine', x: 20, y: 21, lvl: 2 }, { id: 3, type: 'pine', x: 23, y: 0 }, { id: 4, type: 'hut', x: 0, y: 6 }], quests: {}, stats: {} };
       var g = S.create(old, T); eq(g.plots, [7, 13, 6, 21, 3]); eq(g.buildings.map(function (b) { return [b.type, b.x, b.y, b.lvl]; }), [['hut', 7, 10, 1], ['shrine', 20, 21, 2], ['pine', 23, 0, 1], ['hut', 0, 6, 1]]); eq(Object.keys(g.roads).length, 2); sane(g); var a = snap(g); eq(snap(S.create(JSON.parse(a), T)), a);
