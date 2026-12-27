@@ -905,7 +905,8 @@
   var NEWS = [
     { v: '1.4.1', date: '27 December 2026', title: 'Requests that never finished', items: [
       'Fixed: “The Road Goes Both Ways” and “Known on the Road” did not count your trips after the game was closed and opened again. The fishing request “Hold Still, Hold Still” had the same problem.',
-      'If you were stuck, the trips and fish you already brought home now count. Open Quests and claim your reward.'
+      'If you were stuck, the trips and fish you already brought home now count. Open Quests and claim your reward.',
+      'The game has its own icon now: a pagoda in front of a red sun.'
     ] },
     { v: '1.4', date: '27 December 2026', title: 'The Great Temple', items: [
       'Five more levels: the town now grows to level 35.',
