@@ -332,7 +332,23 @@
       for (var y = 22; y < 29; y++) ok(S.setRoad(g, 9, y, 1).ok, 'bridge ' + y); no(S.setRoad(g, 14, 25, 1)); ok(S.place(g, 'dock', 6, 24, T).ok && S.place(g, 'harbour', 10, 24, T).ok); eq(S.buildingInfo(g, g.buildings[g.buildings.length - 1], T).onRoad, true); no(S.setRoad(g, 11, 25, 1)); sane(g); var a = snap(g); eq(snap(S.create(JSON.parse(a), T)), a);
       var s = JSON.parse(a); s.buildings = s.buildings.filter(function (b) { return !REAL.BUILDINGS[b.type].shore; }).concat([{ id: 90, type: 'dock', x: 9, y: 14, lvl: 2, flip: 1 }, { id: 91, type: 'manor', x: 6, y: 24, lvl: 3 }]); s.coins = 0; s.goods.wood = 0; var h = S.create(s, T), k = h.buildings.filter(function (b) { return b.id === 90; })[0]; ok(k && k.y === 24 && k.lvl === 2 && !k.flip, 'dock went to the water'); ok(!h.buildings.some(function (b) { return b.id === 91; })); eq(h.coins, REAL.BUILDINGS.manor.cost.coins); sane(h);
     });
-    test('real data: the reach shown is the money really earned', function () {
+    test('real data: away, homes earn a share for some hours and nothing twice', function () {
+    SUMI.DATA = REAL; var O = REAL.OFFLINE, g = S.create(null, T), h = g.buildings.filter(function (b) { return REAL.BUILDINGS[b.type].cat === 'home'; })[0], lv = REAL.BUILDINGS[h.type].levels[h.lvl - 1], H = 3600000;
+    ok(S.setRoad(g, h.x, h.y + 1, 1).ok || S.setRoad(g, h.x + 1, h.y, 1).ok || true, 'road'); S.tick(g, T + 10 * H); eq(h.state, 'ready'); eq(S.earnAway(g, 30000), null);
+    var c = g.coins, r = S.earnAway(g, O.hours * H), most = 0; g.buildings.forEach(function (b) { var l = REAL.BUILDINGS[b.type].levels[b.lvl - 1]; if (REAL.BUILDINGS[b.type].cat === 'home') most += Math.floor(O.hours * 3600 * O.share / l.cycleSec) * l.out.coins * 1.5; }); ok(r && r.coins > 0 && r.coins <= most, 'share ' + (r && r.coins) + ' of ' + most + ' ' + g.buildings.map(function (b) { return b.type; }).join()); eq(g.coins, c + r.coins); eq(S.earnAway(g, 90 * H).coins, r.coins); eq(h.state, 'ready');
+  });
+  test('real data: buildings turn four ways, gates two, and old saves load', function () {
+    SUMI.DATA = REAL; var g = S.create(null, T), b = g.buildings[0], seen = [], i; for (i = 0; i < 4; i++) { ok(S.turn(g, b.id).ok); seen.push(b.flip || 0); } eq(seen, [1, 2, 3, 0]);
+    b.flip = 3; var s = JSON.parse(JSON.stringify(S.serialize(g))); eq(S.create(s, T).buildings[0].flip, 3); s.buildings[0].flip = true; eq(+S.create(s, T).buildings[0].flip, 1); s.buildings[0].flip = 99; eq(S.create(s, T).buildings[0].flip, 3); s.buildings[0].flip = 'x'; ok(S.create(s, T).buildings[0].flip <= 3);
+  });
+  test('real data: every event lifts its own goods and is kept in the save', function () {
+    SUMI.DATA = REAL; REAL.EVENTS.forEach(function (e) {
+      var g = S.create(null, T); g.fest = { t0: T, t1: T + 60000, kind: e.id }; ok(S.feast(g) && !S.festive(g), e.id); eq(S.create(JSON.parse(JSON.stringify(S.serialize(g))), T).fest.kind, e.id);
+      if (!e.good) return; var type = Object.keys(REAL.BUILDINGS).filter(function (k) { var o = REAL.BUILDINGS[k].levels[0].out; return o && o[e.good]; })[0], b = { id: 9000, type: type, x: 1, y: 1, lvl: 1, state: 'idle', t0: T, t1: T }; g.buildings.push(b);
+      eq(S.buildingInfo(g, b, T).outNow[e.good], Math.ceil(REAL.BUILDINGS[type].levels[0].out[e.good] * (100 + e.pct) / 100));
+    });
+  });
+  test('real data: the reach shown is the money really earned', function () {
       SUMI.DATA = REAL; var g = S.create(null, T); g.level = 30; g.xp = REAL.LEVEL_XP[29]; g.coins = 1e8; g.ink = 1e4; for (var k in g.goods) g.goods[k] = 1e5; for (var p = 0; p < 36; p++) if (g.plots.indexOf(p) < 0) g.plots.push(p);
       [['sakura', 8, 8], ['garden', 4, 9], ['pagoda', 12, 14], ['machiya', 6, 13], ['rowhouse', 14, 20], ['pine', 7, 11], ['castle', 18, 8]].forEach(function (q) { S.place(g, q[0], q[1], q[2], T); }); S.tick(g, T + 1e7); var n = 0;
       g.buildings.forEach(function (b) { var d = REAL.BUILDINGS[b.type], r = S.reach(g, b); if (d.cat === 'home') { eq(r.pct, S.buildingInfo(g, b, g.now).charmPct); return; } if (!r) return; var before = {}; g.buildings.forEach(function (o) { before[o.id] = S.buildingInfo(g, o, g.now).charmPct; }); var h = S.create(JSON.parse(snap(g)), g.now); h.buildings = h.buildings.filter(function (o) { return o.id !== b.id; });

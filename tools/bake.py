@@ -2,6 +2,7 @@
 
     python tools/bake.py                 repaint everything (a few minutes)
     python tools/bake.py hut.1 pagoda.3  repaint only these
+    python tools/bake.py backs           repaint only the views from behind
 
 Models are in models.js, the ink painter in bake.js, the earth textures in ground.js.
 Needs Microsoft Edge and a graphics card with Vulkan. Without Vulkan, set ANGLE to d3d11 (slower to start).
@@ -12,6 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / 'js' / 'ink-sprites.js'
+BACKS = HERE.parent / 'js' / 'ink-backs.js'      # seen from behind (.s and .t); the game fetches these after it has started
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 ANGLE, SCALE, WORKERS, LIMIT = 'vulkan', 6, 3, 90
 HEAD = '/* Painted pictures of every place, made by tools/bake.js. Do not edit by hand. */\nwindow.INK_SPRITES={\n'
@@ -29,7 +31,7 @@ def everything():
     for t, n in NEWER.items():
         for l in range(1, n + 1):
             names += [f'{t}.{l}'] + ([] if t in ('bamboo', 'wisteria', 'fox', 'koinobori', 'maple', 'dock', 'harbour') else [f'{t}.{l}.r'])
-    return names
+    return names + [n[:-1] + v for n in names if n.endswith('.r') for v in 'st']
 
 
 def paint(name):
@@ -51,10 +53,16 @@ def paint(name):
 
 def main():
     known, names = everything(), sys.argv[1:] or everything()
+    if names == ['backs']:
+        names = [n for n in known if n[-2:] in ('.s', '.t')]
     unknown = [n for n in names if n not in known]
     if unknown:
         sys.exit(f'unknown names: {unknown}')
-    pics = json.loads(OUT.read_text('utf-8').split('window.INK_SPRITES=')[1].rsplit(';', 1)[0]) if OUT.exists() else {}
+    files = ((OUT, HEAD, 'window.INK_SPRITES='), (BACKS, HEAD.replace('INK_SPRITES', 'INK_BACKS'), 'window.INK_BACKS='))
+    pics = {}
+    for f, _, mark in files:
+        if f.exists():
+            pics.update(json.loads(f.read_text('utf-8').split(mark)[1].rsplit(';', 1)[0]))
     failed = []
     with ThreadPoolExecutor(WORKERS) as pool:
         for name, pic, why in pool.map(paint, names):
@@ -63,9 +71,13 @@ def main():
             else:
                 failed.append(name)
             print(name, 'ok' if pic else 'FAILED: ' + why, flush=True)
-    rows = [json.dumps(n) + ':' + json.dumps(pics[n], separators=(',', ':')) for n in known if n in pics]
-    OUT.write_text(HEAD + ',\n'.join(rows) + '\n};\n', 'utf-8')
-    print(f'{len(rows)} of {len(known)} pictures, {OUT.stat().st_size / 1048576:.1f} MB' + (f', failed: {failed}' if failed else ''))
+    for f, head, _ in files:
+        mine = [n for n in known if (n[-2:] in ('.s', '.t')) == (f is BACKS)]
+        rows = [json.dumps(n) + ':' + json.dumps(pics[n], separators=(',', ':')) for n in mine if n in pics]
+        f.write_text(head + ',\n'.join(rows) + '\n};\n', 'utf-8')
+        print(f'{f.name}: {len(rows)} of {len(mine)} pictures, {f.stat().st_size / 1048576:.1f} MB')
+    if failed:
+        print('failed:', failed)
 
 
 if __name__ == '__main__':

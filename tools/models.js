@@ -259,7 +259,6 @@ void gate(vec3 p,float s){ vec3 q=p/s; vec2 k=R; R=vec2(9.,0.); vec3 a=q; a.x=ab
   float c=.10*pow(a.x/.84,2.6); add(box(vec3(a.x-.0,q.y,q.z-1.20-c),vec3(.84,.060,.042))*.85,13.); add(box(vec3(a.x,q.y,q.z-1.275-c),vec3(.90,.082,.030))*.8-.004,3.); add(box(q-vec3(0,0,.93),vec3(.68,.030,.042)),13.); add(box(q-vec3(0,0,1.06),vec3(.045,.032,.09)),3.); add(box(q-vec3(0,.035,1.06),vec3(.032,.006,.072)),14.);
   float rz=.84-.10*(1.-pow(min(a.x/.50,1.),2.)); add(max((length(vec2(q.y-.045,q.z-rz))-.026-.006*sin(q.x*70.+q.z*60.))*.8,a.x-.50),17.); vec3 z=vec3(repn(q.x,.24,1.),q.y-.055,q.z-rz+.09); add(box(z-vec3(.018*sign(sin(z.z*70.)),0,0),vec3(.022,.004,.065))*.8,2.); R.x*=s; if(k.x<R.x) R=k; }
 void model(vec3 p){                                                  // torii: footprint 2 x 1
-  for(float i=0.;i<5.;i++) add(box(p-vec3(.03*sin(i*7.),-.40+.20*i,.012),vec3(.27-.02*mod(i,2.),.088,.014))-.006,5.);
   if(LVL<3) gate(p,LVL==1?1.02:1.12); else { gate(p-vec3(0,-.34,0),1.10); gate(p-vec3(0,0,0),1.10); gate(p-vec3(0,.34,0),1.10); }
   if(LVL>1){ toroAt(p,vec3(-.84,.34,0.),.50); toroAt(p,vec3(.84,.34,0.),.50); } else rock(p,vec3(-.84,.28,.0),vec3(.08,.06,.05)); bush(p,vec3(.84,-.25,.02),.09);
 }
@@ -468,6 +467,9 @@ void model(vec3 p){                                                  // scaffold
 vec2 map(vec3 p){
 #ifdef FLIP
   p.xy=p.yx;   // the turned picture: front faces the other way, light and shadow stay true
+#endif
+#ifdef BACK
+  p.xy=-p.xy;  // seen from behind
 #endif
   R=vec2(9.,0.); model(p); return R; }
 vec3 nrm(vec3 p){ vec3 n=vec3(0.); for(int i=min(uMode,0);i<4;i++){ vec3 e=.5773*(2.*vec3(float(((i+3)>>1)&1),float((i>>1)&1),float(i&1))-1.); n+=e*map(p+e*.0024).x; } return normalize(n); }

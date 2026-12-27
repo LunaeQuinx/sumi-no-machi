@@ -35,7 +35,9 @@ window.SUMI = window.SUMI || {};
     menu: S('<path d="M4 6h16M4 12h16M4 18h16"/>'),
     close: S('<path d="M6 6l12 12M18 6L6 18"/>'),
     lock: S('<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
-    land: S('<path d="M12 5l10 6-10 6-10-6zM12 9v4M10 11h4"/>')
+    land: S('<path d="M12 5l10 6-10 6-10-6zM12 9v4M10 11h4"/>'),
+    move: S('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>'),
+    goods: S('<path d="M4 9l8-5 8 5v10l-8 3-8-3zM4 9l8 3 8-3M12 12v10"/>')
   };
 
   /* ---------- small DOM helpers: every setter is a no-op when nothing changed ---------- */
@@ -208,8 +210,12 @@ window.SUMI = window.SUMI || {};
       stat('', icon('pop'), 'Residents', () => {
         const i = info(); if (i) toast(i.pop + ' residents, ' + i.jobs + ' jobs, ' + (i.charm || 0) + ' charm. Homes bring residents; work and shops need them.');
       }, E.pop, E.free),
-      goods);
+      E.bGoods = btn('sm-stat sm-goodsbtn', () => openGoods(!root.classList.contains('sm-goods-open')), icon('goods'), h('span', '', 'Goods')), goods);
+    openGoods(false);
+    // everything under the bar hangs from its real height, so nothing can end up beneath it
+    if (window.ResizeObserver) new ResizeObserver(() => { const r = E.top.getBoundingClientRect(); if (r.height) root.style.setProperty('--under', Math.round(r.bottom + 8) + 'px'); }).observe(E.top);
   }
+  function openGoods(on) { cls(root, 'sm-goods-open', on); attr(E.bGoods, 'aria-expanded', on); }   // on small screens the goods fold away
   function info() { return G && SUMI.Sim ? SUMI.Sim.info(G) : null; }
   function updateTop() {
     const i = info(); if (!i) return;
@@ -329,7 +335,7 @@ window.SUMI = window.SUMI || {};
   function setPanel(p) {
     if (p !== 'card' && selId != null) { selId = null; if (api.deselect) api.deselect(); }
     const hadFocus = E.panels.contains(document.activeElement), was = panel;
-    panel = p;
+    panel = p; if (p) openGoods(false);
     show(E.drawer, p === 'build'); show(E.qpanel, p === 'quests'); show(E.card, p === 'card');
     cls(root, 'sm-has-panel', !!p); cls(root, 'sm-wide-panel', p === 'build' || p === 'quests');
     attr(E.bBuild, 'aria-expanded', p === 'build'); attr(E.bQuests, 'aria-expanded', p === 'quests');
@@ -494,7 +500,7 @@ window.SUMI = window.SUMI || {};
         off(skip, !!skipWhy);
       }
       const cp = Number(i.charmPct) || 0;
-      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, more = [cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
+      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, ev = SUMI.Sim.feast(G), more = [cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', ev && ev.good && lv.out && lv.out[ev.good] ? ev.name + ': +' + ev.pct + '% ' + resName(ev.good, 2) : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
       show(bonus, more); if (more) txt(bonus, more);
       if (up) {
         upWhy = i.canUpgrade ? '' : i.why || 'This cannot be upgraded right now.';
@@ -519,7 +525,7 @@ window.SUMI = window.SUMI || {};
     E.dlgBox.className = 'sm-dlg sm-dlg-' + o.kind;
     attr(E.dlgBox, 'aria-label', o.label);
     show(E.dlg, true);
-    for (const e of [E.top, E.side, E.bottom, E.panels]) e.inert = true;
+    for (const e of [E.top, E.side, E.town, E.near, E.bottom, E.panels]) e.inert = true;
     E.dlgBox.scrollTop = 0;
     E.dlgBox.focus({ preventScroll: true });
     if (o.update && G) o.update();
@@ -527,7 +533,7 @@ window.SUMI = window.SUMI || {};
   function closeDlg() {
     if (!dlg) return;
     dlg = null; show(E.dlg, false);
-    for (const e of [E.top, E.side, E.bottom, E.panels]) e.inert = false;
+    for (const e of [E.top, E.side, E.town, E.near, E.bottom, E.panels]) e.inert = false;
     if (back && back.isConnected && root.contains(back)) back.focus({ preventScroll: true });
     pump();
   }
@@ -561,20 +567,25 @@ window.SUMI = window.SUMI || {};
       const n = s.ready || 0;
       return { kind: 'offline', label: 'Welcome back', nodes: [
         h('div', 'sm-big', kanji('帰', 'sm-stamp'), h('h2', '', api.townName() ? 'Welcome back to ' + api.townName() : 'Welcome back'), h('p', '', 'You were away for ' + dur(s.seconds) + '.')),
-        h('p', 'sm-mid', n ? n + (n === 1 ? ' building is' : ' buildings are') + ' ready to collect. Tap the bubbles above the roofs.' : 'Nothing is waiting to be collected yet.'),
-        okBtn('Back to town')] };
+        s.earned ? h('div', 'sm-got', h('b', '', 'Your homes earned'), amounts({ coins: s.earned }, '+'), h('span', 'sm-dim', 'Already in your purse.')) : null,
+        n ? h('div', 'sm-got', h('b', '', 'Waiting on ' + n + (n === 1 ? ' roof' : ' roofs')), amounts(s.wait), h('span', 'sm-dim', 'Tap the bubbles to collect.')) : h('p', 'sm-mid', 'Nothing is waiting to be collected yet.'),
+        h('p', 'sm-dim', awayWords()), okBtn('Back to town')].filter(Boolean) };
     });
   }
+  const awayWords = () => { const o = D().OFFLINE; return 'With the game closed, homes keep earning for up to ' + o.hours + ' hours, at ' + (o.share === 0.25 ? 'a quarter' : o.share === 0.5 ? 'half' : Math.round(o.share * 100) + '%') + ' of their usual pace. Workshops and shops finish what they were making, then wait for you.'; };
   function festival(f) {
     if (!root) return;
+    if (f.id) return later(() => ({ kind: 'fest', label: f.name, nodes: [
+      h('div', 'sm-big', kanji(f.kanji, 'sm-stamp'), h('h2', '', f.name), h('p', '', f.text)),
+      h('p', 'sm-mid', f.gives + ' for ' + dur(D().FESTIVAL.lastSec) + '.'), okBtn(f.button)] }));
     later(() => ({ kind: 'fest', label: 'Lantern festival', nodes: [
       h('div', 'sm-big', kanji('祭', 'sm-stamp'), h('h2', '', 'Lantern festival'), h('p', '', 'Tonight every street hangs up its lanterns.')),
       h('p', 'sm-mid', 'Homes pay ' + f.homePct + '% more until the lights go out.'),
       okBtn('Light the lanterns')] }));
   }
   function updateFest() {
-    const on = SUMI.Sim.festive(G); show(E.fest, on);
-    if (on) txt(E.festT, 'Lantern festival: homes pay ' + D().FESTIVAL.homePct + '% more for ' + dur((G.fest.t1 - T) / 1000));
+    const on = SUMI.Sim.festive(G), ev = SUMI.Sim.feast(G); show(E.fest, on || ev);
+    if (on || ev) { txt(E.festK, ev ? ev.kanji : '祭'); txt(E.festT, (ev ? ev.name + ': ' + (ev.good ? '+' + ev.pct + '% ' + resName(ev.good, 2) : 'better fish bite') : 'Lantern festival: homes pay ' + D().FESTIVAL.homePct + '% more') + ' for ' + dur((G.fest.t1 - T) / 1000)); }
   }
   function visitor() {
     const v = root && G && SUMI.Sim.visitor(G);
@@ -604,7 +615,8 @@ window.SUMI = window.SUMI || {};
     openDlg({ kind: 'plot', label: 'Buy land', nodes: [
       dlgHead('New land', '土地'),
       h('p', '', 'Clear the flood from this plot and build on ' + (D().PLOT || 6) + '×' + (D().PLOT || 6) + ' more tiles.'),
-      h('p', 'sm-price', 'Price ', c.el), hv, wt, h('div', 'sm-row', buy, btn('sm-line', () => closeDlg(), 'Not now'))],
+      SUMI.Sim.wet(0, Math.floor(p / (D().GRID / D().PLOT)) * D().PLOT) ? h('p', '', h('b', '', 'The river is part of this plot. '), 'The water becomes yours too: a dock or a harbour can stand on its bank, and a road can cross it as a bridge. Other buildings go on the dry tiles.') : null,
+      h('p', 'sm-price', 'Price ', c.el), hv, wt, h('div', 'sm-row', buy, btn('sm-line', () => closeDlg(), 'Not now'))].filter(Boolean),
       update() {
         const i = (SUMI.Sim && SUMI.Sim.plotInfo && SUMI.Sim.plotInfo(G, p)) || inf;
         if (i.owned) { closeDlg(); return; }
@@ -614,7 +626,37 @@ window.SUMI = window.SUMI || {};
       } });
   }
 
-  let muted = false, ascii = false;
+  /* erasing: a building always asks first, and the player stays in the erase tool either way */
+  function askRemove(b) {
+    if (!root || dlg) return; const d = defOf(b.type), back = Math.floor(((d.cost || {}).coins || 0) / 2);
+    openDlg({ kind: 'sure', label: 'Remove ' + d.name, nodes: [
+      h('div', 'sm-head', bIcon(b.type, 52), h('div', '', h('h2', '', 'Remove this ' + d.name + '?'), h('div', 'sm-dim', 'Level ' + b.lvl)), closeBtn(closeDlg)),
+      h('p', '', d.gift ? 'It goes back in its box.' : back ? 'You get ' + fmt(back) + ' coins back.' : 'Nothing is refunded.'),
+      h('div', 'sm-row', btn('sm-red', () => { if (early()) return; closeDlg(); tell(api.remove(b.id)); }, 'Yes, remove'), btn('sm-line', () => closeDlg(), 'Keep it'))] });
+  }
+
+  /* a few words to the maker. Nothing leaves the game until Send is pressed, and the dialog says what goes along */
+  let draft = { kind: 'Bug', text: '', from: '' };
+  function feedback() {
+    const kinds = [['Bug', 'Something is broken'], ['Idea', 'I have an idea'], ['Other', 'Something else']], note = h('p', 'sm-dim'), box = h('textarea', 'sm-code sm-write'), from = h('input', 'sm-name');
+    box.rows = 5; box.maxLength = 2000; box.value = draft.text; box.setAttribute('aria-label', 'Your message'); from.type = 'text'; from.maxLength = 100; from.value = draft.from; from.placeholder = 'Email or name, if you want a reply'; from.setAttribute('aria-label', 'Email or name, optional');
+    const hint = () => { box.placeholder = draft.kind === 'Bug' ? 'What happened, and what were you doing just before?' : draft.kind === 'Idea' ? 'What would make the town better?' : 'Write anything you like.'; };
+    const picks = kinds.map(k => { const b = btn('sm-line sm-pick', () => { draft.kind = k[0]; paint(); }, k[1]); return b; }), paint = () => { picks.forEach((b, i) => attr(b, 'aria-pressed', kinds[i][0] === draft.kind)); hint(); };
+    box.addEventListener('input', () => { draft.text = box.value; }); from.addEventListener('input', () => { draft.from = from.value; }); paint();
+    let busy = false;
+    const send = btn('sm-red sm-main', () => {
+      if (busy) return; if (draft.text.trim().length < 3) { txt(note, 'Write a few words first.'); box.focus(); return; }
+      busy = true; off(send, true); txt(note, 'Sending…');
+      api.sendNote(draft.kind, draft.text.trim(), draft.from.trim()).then(ok => {
+        busy = false; off(send, false); if (!ok) { txt(note, 'It could not be sent. Check your connection and try again. Your words are still here.'); return; }
+        draft = { kind: 'Bug', text: '', from: '' }; if (dlg && dlg.kind === 'note') closeDlg(); toast('Sent. Thank you for helping the town.');
+      });
+    }, 'Send');
+    openDlg({ kind: 'note', label: 'Feedback', nodes: [dlgHead('Feedback', '便り'), h('div', 'sm-picks', ...picks), box, from,
+      h('p', 'sm-dim', 'Sent with it: the game version, your level, your screen size and your browser’s name. Your town is not sent.'), note, send] });
+  }
+
+  let muted = false;
   function menu() {
     if (SUMI.Audio && typeof SUMI.Audio.muted === 'boolean') muted = SUMI.Audio.muted;    // the choice outlives a reload
     const sw = (label, get, flip) => {
@@ -633,13 +675,13 @@ window.SUMI = window.SUMI || {};
       h('div', 'sm-stack',
         sw('Sound', () => !muted, () => { const r = api.toggleMute(); muted = typeof r === 'boolean' ? r : !muted; }),
         slider('Game sounds', 'sfx'), slider('Wind', 'amb'),
-        sw('ASCII view', () => ascii, () => { const r = api.toggleAscii(); ascii = typeof r === 'boolean' ? r : !ascii; }),
         btn('sm-line', help, 'How to play'),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.toTitle(); }, 'Main menu'),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.replayIntro(); }, 'Hear Genbei’s story again'),
         btn('sm-line', rename, api.townName() ? 'Rename village' : 'Name your village'),
         btn('sm-line', backup, 'Save backup'),
-        support(), again, sure)] });
+        btn('sm-line', feedback, 'Feedback or a bug'),
+        support(), again, sure), h('p', 'sm-dim sm-mid', 'Version ' + D().VERSION)] });
   }
   function helpers() {
     const rows = (D().HELPERS || []).map(d => {
@@ -740,6 +782,8 @@ window.SUMI = window.SUMI || {};
         li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
         li('pop', 'Meet travellers', 'Someone with a “!” over their head wants to ask for something. Saying no costs nothing.'),
         li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more. The gold area shows how far each one reaches.'),
+        li('coins', 'Come back later', awayWords()),
+        li('build', 'Move, turn, erase', 'Tap a building to move or turn it. Erase makes the town see-through, so you can reach roads behind roofs.'),
         li('ink', 'Spend ink with care', 'Ink finishes a timer at once. It is only ever earned by playing.')),
       okBtn('Got it')] });
   }
@@ -753,20 +797,31 @@ window.SUMI = window.SUMI || {};
       const f = E.bottom.contains(document.activeElement) || E.panels.contains(document.activeElement);
       if (on) setPanel(null);
       show(E.nav, !on); show(E.modebar, on); cls(root, 'sm-moding', on);
+      for (const q of ['place', 'move', 'road', 'erase']) cls(root, 'sm-m-' + q, q === k);      // each tool has its own colour, sign and name
+      if (on) E.mI.replaceChildren(icon(k === 'place' ? 'build' : k));
+      (put ? E.near : E.modebar).append(E.mRow); show(E.near, put);                             // the choices stand beside the building itself
       show(E.mYes, put);
       txt(E.mYes, k === 'move' ? 'Move here' : 'Build here');
-      txt(E.mNo, put ? 'Cancel' : 'Done');
       cls(E.mNo, 'sm-red', !put); cls(E.mNo, 'sm-line', put);
       if (f) (on ? E.mNo : E.bBuild).focus({ preventScroll: true });
     }
     if (on) {
+      txt(E.mNo, put && !mode.done ? 'Cancel' : 'Done');
       const d = mode.type && defOf(mode.type), nm = d ? d.name : 'building', rk = (D().ROADS || []).find(r => r.id === mode.road), rc = rk ? rk.cost : D().ROAD_COST;
-      txt(E.mT, k === 'place' ? 'Place: ' + nm : k === 'move' ? 'Move: ' + nm : k === 'road' ? 'Paint roads' : 'Erase roads');
+      txt(E.mT, k === 'place' ? 'Building: ' + nm : k === 'move' ? 'Moving: ' + nm : k === 'road' ? 'Painting roads' : 'Erasing');
       const bad = mode.valid === false;
       txt(E.mS, bad ? mode.why || 'It does not fit here.' : put ? mode.note || 'Good spot. Tap or drag on the town to change it.' :
-        mode.why || (k === 'road' ? 'Drag across your land.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. To remove a building, tap it and choose Remove.'));
+        mode.why || (k === 'road' ? 'Drag across your land.' + (rc ? ' Each tile costs ' + rc + (rc === 1 ? ' coin.' : ' coins.') : '') : 'Tap or drag over roads. Tap the ground under a building to remove it.'));
       cls(E.mS, 'sm-warn', bad); off(E.mYes, bad); show(E.mRot, put && !!mode.turns);
     } else pump();
+  }
+
+  /* x, foot: the middle of the ghost's near edge on the screen; head: the top of its picture. Keeps the buttons in view */
+  function anchor(x, foot, head, W, H) {
+    if (!root || E.near.hidden) return;
+    const w = E.near.offsetWidth, t = E.near.offsetHeight, top = E.top.offsetHeight + 12, low = H - E.bottom.offsetHeight - 16 - t;
+    let y = foot + 12; if (y > low) y = head - t - 10; y = Math.max(top, Math.min(low, y)); x = Math.max(8, Math.min(W - w - 8, x - w / 2));
+    css(E.near, 'transform', 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)');
   }
 
   /* ---------- build the overlay ---------- */
@@ -790,7 +845,8 @@ window.SUMI = window.SUMI || {};
     E.mYes = btn('sm-red', () => { if (isOff(E.mYes)) toast(mode.why || 'It does not fit here.'); else tell(api.confirmPlace()); });
     E.mNo = btn('', () => api.cancelMode());
     E.mRot = btn('sm-line', () => api.rotateGhost(), 'Rotate'); E.mRot.hidden = true;
-    E.modebar = h('div', 'sm-modebar', h('div', 'sm-mtext', E.mT, E.mS), h('div', 'sm-row', E.mNo, E.mRot, E.mYes));
+    E.mI = h('span', 'sm-mi'); E.mRow = h('div', 'sm-row', E.mNo, E.mRot, E.mYes); E.near = h('div', 'sm-near'); E.near.hidden = true;
+    E.modebar = h('div', 'sm-modebar', h('div', 'sm-mhead', E.mI, h('div', 'sm-mtext', E.mT, E.mS)), E.mRow);
     E.modebar.hidden = true;
     E.bottom = h('div', 'sm-bottom', E.nav, E.modebar);
 
@@ -814,10 +870,10 @@ window.SUMI = window.SUMI || {};
     E.dlg = h('div', 'sm-back', E.dlgBox); E.dlg.hidden = true;
     E.dlg.addEventListener('click', e => { if (e.target === E.dlg && !early()) closeDlg(); });
 
-    E.festT = h('span'); E.fest = h('div', 'sm-fest', kanji('祭'), E.festT); E.fest.hidden = true;
+    E.festT = h('span'); E.festK = kanji('祭'); E.fest = h('div', 'sm-fest', E.festK, E.festT); E.fest.hidden = true;
     E.toast = h('div', 'sm-toast'); E.toast.setAttribute('role', 'status');
     E.townT = h('b'); E.town = h('button', 'sm-town', kanji('町'), E.townT); E.town.type = 'button'; E.town.hidden = true; E.town.addEventListener('click', () => rename());
-    root.append(E.top, E.side, E.town, E.fest, E.bottom, E.panels, E.dlg, E.toast);
+    root.append(E.near, E.top, E.side, E.town, E.fest, E.bottom, E.panels, E.dlg, E.toast);
   }
 
   // Capture phase, so one Escape closes one thing and the game never sees it.
@@ -843,7 +899,7 @@ window.SUMI = window.SUMI || {};
   }
 
   SUMI.UI = {
-    trips, tripHome, init, update, toast, select, levelUp, setMode, offline, plot, visitor, festival, hold,
+    trips, tripHome, init, update, toast, select, levelUp, setMode, anchor, askRemove, feedback, offline, plot, visitor, festival, hold,
     // extras beyond the contract, all optional to use
     selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); },
     settings: () => { if (root) settings(); }, backup: () => { if (root) backup(); }

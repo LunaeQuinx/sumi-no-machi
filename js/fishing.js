@@ -61,7 +61,10 @@ window.SUMI = window.SUMI || {};
     if (has('mane')) { c.fillStyle = '#c9a23e'; for (let i = 0; i < 9; i++) { const u = 0.08 + i * 0.055, p = [X(u), y + bend(u) - half(u)]; c.beginPath(); c.moveTo(p[0], p[1] + 1); c.lineTo(p[0] + L * 0.045, p[1] - L * 0.045); c.lineTo(p[0] + L * 0.03, p[1] + 1); c.fill(); } line(2, 0.9, () => { c.moveTo(X(0.06), y - half(0.06)); c.quadraticCurveTo(X(0.09), y - L * 0.11, X(0.15), y - L * 0.10); }); }
     c.restore();
   }
+  // an unknown fish always throws the same shadow, so its shape gives nothing away
+  const ANY = { look: [0.30, '#0f1a24', '#0f1a24', 'none', null, ''] };
   function portrait(it, w, h, known) {
+    if (!known) it = ANY;
     const c = el('canvas', 'sm-fishpic'), k = Math.min(3, window.devicePixelRatio || 1); c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px'; c.setAttribute('aria-hidden', 'true');
     const x = c.getContext('2d'); x.scale(k, k); const L = Math.min(w * 0.78, h * 0.80 / Math.max(it.look[0] * 1.5, 0.3)); drawFish(x, it, w * 0.47, h * 0.52, L, known ? '' : '#3a342c'); return c;
   }
@@ -179,12 +182,12 @@ window.SUMI = window.SUMI || {};
       bx = tip[0] + (fx - tip[0]) * fly; by = tip[1] + (fy - tip[1]) * fly - Math.sin(fly * Math.PI) * H * 0.16;
       if (fly >= 1) { dip = Math.sin(m * 2.2) * 1.8; for (const n of S.nib || []) { const q = now() - S.t0 - n; if (s === 'wait' && q > 0 && q < 420) dip += Math.sin(q / 420 * Math.PI) * 7; } if (s === 'bite') dip = 17 + Math.sin(t * 34) * 2.5; }
       const rings = s === 'bite' ? 3 : 1; for (let i = 0; i < rings && fly >= 1; i++) { const q = ((t * (s === 'bite' ? 1.8 : 0.45)) + i / rings) % 1; c.strokeStyle = `rgba(255,253,244,${0.75 * (1 - q)})`; c.lineWidth = 1.6; c.beginPath(); c.ellipse(fx, fy + 4, 6 + q * (s === 'bite' ? 52 : 26), (6 + q * (s === 'bite' ? 52 : 26)) * 0.34, 0, 0, 7); c.stroke(); }
-      if (s === 'bite') { c.save(); c.globalAlpha = 0.32; drawFish(c, S.fish, fx + 14, fy + 40, Math.min(150, W * 0.3), '#0f1a24', t); c.restore(); }
+      if (s === 'bite') { c.save(); c.globalAlpha = 0.32; drawFish(c, ANY, fx + 14, fy + 40, Math.min(150, W * 0.3), '#0f1a24', t); c.restore(); }
     }
     // a shadow comes in from the deep and is under the float just as it bites
     if (s === 'wait' && fly >= 1) {
       const left = S.bite - now(), q = Math.max(0, Math.min(1, 1 - left / 3000)), e = q * q * (3 - 2 * q), far = Math.min(W * 0.44, 260);
-      if (q > 0) { c.save(); c.globalAlpha = 0.06 + 0.24 * e; drawFish(c, S.fish, fx + 14 + far * (1 - e), fy + 40 + (1 - e) * (H - fy) * 0.34 + Math.sin(t * 2.4) * 5 * (1 - e), Math.min(150, W * 0.3), '#0f1a24', t); c.restore(); }
+      if (q > 0) { c.save(); c.globalAlpha = 0.06 + 0.24 * e; drawFish(c, ANY, fx + 14 + far * (1 - e), fy + 40 + (1 - e) * (H - fy) * 0.34 + Math.sin(t * 2.4) * 5 * (1 - e), Math.min(150, W * 0.3), '#0f1a24', t); c.restore(); }
     }
     // the ring closes on the float: that is how long is left to hook it
     if (s === 'bite') {

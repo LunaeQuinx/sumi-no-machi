@@ -38,3 +38,37 @@
 - itch.io, free, played in the browser, "Click to launch in fullscreen", "Mobile Friendly" on. Keep it as a draft first and try it on a real phone.
 - Ready in `../sumi-no-machi-itch`: ZIP, cover, screenshots, page text. After changing the game, make the ZIP again: `python tools/pack.py ../sumi-no-machi-itch`. itch.io shows the cover when the link is shared, so `link-picture.jpg` is only needed on another host.
 - Not tried yet: a real phone, and listening to the sound.
+
+## Fay's list, round 1 (27 December 2026)
+
+Built in 1.1:
+- 2 buildings turn four ways
+- 3 feedback menu (Formspree)
+- 4 higher limits for decorations
+- 6, 7 homes earn while away, with a summary
+- 8 sign and colour for each tool
+- 9 ASCII view removed
+- 10 version shown
+- 11, 13, 16 gate over road, arched bridge, wooden crossings
+- 12 phone layout
+- 15 five new events
+- 20 buttons beside the building
+- 21 charm labels never overlap
+- 23 same shadow for every unknown fish
+- 27 stay in building or erasing until Done
+- 29 locked river under mist, and the land window mentions the water
+- See-through erasing (instead of 1, turning the map)
+
+Not yet:
+- 5 levels that look more different
+- 17 slower helpers you add to
+- 18 building animation
+- 22 timed taps while fishing
+- 24 seasons and weather
+- 25 clearer edge between background and ground
+- 26 select many to move or remove
+- 28 patch notes
+
+Left out for now:
+- 1 turning the map (easy to get lost, one more button on a phone)
+- 14 bridge as its own building (could change bridges already built)

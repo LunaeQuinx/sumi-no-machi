@@ -186,8 +186,8 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- the robot player: plays a new town by the real rules, on paper only, to see how long each level takes ---------- */
   let robot = null;
-  function* play(every, hours) {
-    const g = Sim.create(null, 0), look = every * 1000, END = hours * 3600000, B = DATA.BUILDINGS, col = x => x % 5 === 3, log = [{ level: 1, t: 0, d: 0 }], none = {}; let t = 0, rate = [[0, 0]], fishAt = 0;
+  function* play(every, hours, visits) {         // visits: half an hour of play, then away, this many times a day
+    const g = Sim.create(null, 0), look = every * 1000, END = hours * 3600000, B = DATA.BUILDINGS, col = x => x % 5 === 3, log = [{ level: 1, t: 0, d: 0 }], none = {}; let t = 0, rate = [[0, 0]], fishAt = 0, since0 = 0;
     const seats = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) seats.push([x, y]); seats.sort((a, b) => Math.abs(a[0] - 8) + Math.abs(a[1] - 11) - Math.abs(b[0] - 8) - Math.abs(b[1] - 11));
     const can = (type, lvl) => { const c = lvl ? B[type].levels[lvl - 1].upCost : B[type].cost; for (const k in c) if ((k === 'coins' || k === 'ink' ? g[k] : g.goods[k] || 0) < c[k]) return false; return true; };
     const spot = type => {                               // roads run down every fifth column; everything else keeps off them
@@ -236,18 +236,19 @@ window.SUMI = window.SUMI || {};
       }
       Sim.drain(g); while (log[log.length - 1].level < g.level) { const p = log[log.length - 1]; log.push({ level: p.level + 1, t, d: t - p.t }); }
       let next = Infinity; for (const b of g.buildings) if (b.t1 > t) next = Math.min(next, b.t1); t = Math.max(t + look, Math.min(next, t + Math.max(look, 60000)));
+      if (visits && t - since0 > 1800000) { const gone = 86400000 / visits - (t - since0); t += gone; Sim.tick(g, t); Sim.earnAway(g, gone); since0 = t; rate = [[t, g.stats.collected.coins || 0]]; }
       yield { g, t, log };
     }
     return { g, t, log };
   }
-  const span = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm' : Math.round(ms / 1000) + 's'; };
+  const span = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h > 72 ? Math.round(h / 24) + ' days' : h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm' : Math.round(ms / 1000) + 's'; };
   function table(r, done) {
     const each = r.log.slice(1), mid = each.map(q => q.d).sort((a, b) => a - b)[Math.floor(each.length / 2)] || 1, out = ['Level   This level took   Since the start'];
     r.log.slice(1).forEach((q, i) => { const prev = i ? each[i - 1].d : q.d; out.push(String(q.level).padStart(4) + span(q.d).padStart(18) + span(q.t).padStart(18) + (q.d > prev * 2.5 && q.d > mid ? '   <- big jump' : '')); });
     out.push('', done ? (r.g.level >= DATA.LEVEL_XP.length ? 'Reached the last level.' : 'Stopped at level ' + r.g.level + '.') : 'Level ' + r.g.level + ', ' + span(r.t) + ' played so far…', r.g.buildings.length + ' buildings, ' + r.g.quests.done.length + ' of ' + DATA.QUESTS.length + ' quests, ' + fmt(r.g.coins) + ' coins.'); if (r.g.quests.active.length) out.push('Still open: ' + r.g.quests.active.map(a => (DATA.QUESTS.find(q => q.id === a.id) || {}).title).join(', ') + '.'); return out.join('\n');
   }
-  function startRobot(every, hours, show, finished) {
-    if (robot) robot.stop = true; const me = robot = { stop: false }, it = play(every, hours); let last = null;
+  function startRobot(every, hours, show, finished, visits) {
+    if (robot) robot.stop = true; const me = robot = { stop: false }, it = play(every, hours, visits); let last = null;
     const go = () => { if (me.stop) { robot = null; return finished && finished(last, true); } const t0 = performance.now(); let q; try { do { q = it.next(); } while (!q.done && performance.now() - t0 < 24); } catch (e) { console.error(e); robot = null; return finished && finished(last, true); } last = q.value || last; if (last) show(table(last, q.done)); if (q.done) { robot = null; Dev.robotResult = last; return finished && finished(last, false); } setTimeout(go, 0); }; go(); return me;
   }
 
@@ -336,7 +337,7 @@ window.SUMI = window.SUMI || {};
       const S = SUMI.Audio, sounds = [['Brush', () => S.brush()], ['Place', () => S.place()], ['Collect', () => S.collect()], ['Ready', () => S.ready()], ['Done', () => S.done()], ['Quest', () => S.quest()], ['Level up', () => S.level()], ['No', () => S.no()], ['Rain', () => storm(1, 0)], ['Flood', () => storm(0.6, 1)]];
       const storm = (r, w) => { const q = S.storm(); if (!q) return; q.set(r, w); setTimeout(() => q.stop(), 4000); };
       return [head('Opening story'), row(btn('Play it', () => { setSpeed(1); M().api.replayIntro(); setTimeout(fill, 60); }, 'dv-red'), btn('Pause', () => { const k = M().film; if (k) k.pause(!k.paused); }), btn('Back 3 seconds', () => { const k = M().film; if (k) k.jump(Math.max(0, k.t - 3)); }), btn('Leave it', () => { const k = M().film; if (k) k.skip(); })), s, at,
-        head('Festival'), row(btn('Start one now', () => { const g = G(); g.fest = { t0: g.now, t1: g.now + DATA.FESTIVAL.lastSec * 1000 }; SUMI.UI.festival(DATA.FESTIVAL); M().refresh(); })), tick('Always festival (only the look)', Dev.fest, v => { Dev.fest = v; }),
+        head('Festival'), row(btn('Start one now', () => { const g = G(); g.fest = { t0: g.now, t1: g.now + DATA.FESTIVAL.lastSec * 1000 }; SUMI.UI.festival(DATA.FESTIVAL); M().refresh(); }), ...DATA.EVENTS.map(ev => btn(ev.name, () => { const g = G(); g.fest = { t0: g.now, t1: g.now + DATA.FESTIVAL.lastSec * 1000, kind: ev.id }; SUMI.UI.festival(ev); M().refresh(); }))), tick('Always festival (only the look)', Dev.fest, v => { Dev.fest = v; }),
         head('Pictures and video'), row(btn('Hide all buttons', () => { say('Tap the town to bring them back.'); setTimeout(() => bare(true), 1300); }), btn('Slow camera move', slowCamera), btn('Save a picture', picture)), hint('Record the slow camera with your phone or computer’s own screen recorder. Tap to stop.'),
         head('Sounds'), row(...sounds.map(q => btn(q[0], () => { S.init(); q[1](); })))];
     },
@@ -347,8 +348,8 @@ window.SUMI = window.SUMI || {};
       const field = (label, p) => { let o = clean.B[id], v; for (const k of p.split('.')) o = o && o[k]; v = prefs.edits[id] && p in prefs.edits[id] ? prefs.edits[id][p] : o; return el('label', 'dv-field' + (v !== o ? ' dv-changed' : ''), label, number(v, label, x => { set(p, Math.max(0, x)); draw(); })); };
       const draw = () => { const d = clean.B[id], k = [el('b', '', d.name)]; for (const c in d.cost) k.push(field('Costs ' + good(c), 'cost.' + c)); for (const f of ['buildSec', 'unlock', 'max', 'xp']) if (d[f] != null) k.push(field(words[f], f)); d.levels.forEach((l, i) => { k.push(el('b', '', 'Level ' + (i + 1))); for (const c in l.in) k.push(field('Uses ' + good(c), 'levels.' + i + '.in.' + c)); for (const c in l.out) k.push(field('Gives ' + good(c), 'levels.' + i + '.out.' + c)); for (const f of ['cycleSec', 'cycleXp', 'pop', 'jobs', 'charm', 'radius', 'upSec']) if (l[f] != null) k.push(field(words[f], 'levels.' + i + '.' + f)); for (const c in l.upCost) k.push(field('Upgrade ' + good(c), 'levels.' + i + '.upCost.' + c)); }); form.replaceChildren(...k); }; draw();
       const all = (k, name) => el('label', 'dv-field', name, number(prefs[k], name, v => { prefs[k] = clamp(v, 0.05, 50); settle(); keep(); M().refresh(); }));
-      const out = el('pre', 'dv-pre', TABS.robot || 'Not started.'); TABS.out = out; const run = (every, hours) => { if (prefs.free || prefs.unlock) return say('Turn off “free” and “unlocked” under Town first.'); startRobot(every, hours, t => { TABS.robot = t; if (TABS.out) TABS.out.textContent = t; }, (r, stopped) => { if (r) { TABS.robot = table(r, true) + (stopped ? '\n(stopped early)' : ''); if (TABS.out) TABS.out.textContent = TABS.robot; } }); };
-      return [head('Robot player'), row(btn('Always playing', () => run(10, 400), 'dv-red'), btn('Looks every 10 minutes', () => run(600, 1500)), btn('Stop', () => { if (robot) robot.stop = true; }), btn('Copy result', () => give('Robot player', TABS.robot || 'Not started.'))), hint('A new town played by the real rules, on paper only. It never sleeps or daydreams, so real players take longer. Your changed numbers count.'), out,
+      const out = el('pre', 'dv-pre', TABS.robot || 'Not started.'); TABS.out = out; const run = (every, hours, visits) => { if (prefs.free || prefs.unlock) return say('Turn off “free” and “unlocked” under Town first.'); startRobot(every, hours, t => { TABS.robot = t; if (TABS.out) TABS.out.textContent = t; }, (r, stopped) => { if (r) { TABS.robot = table(r, true) + (stopped ? '\n(stopped early)' : ''); if (TABS.out) TABS.out.textContent = TABS.robot; } }, visits); };
+      return [head('Robot player'), row(btn('Always playing', () => run(10, 400), 'dv-red'), btn('Looks every 10 minutes', () => run(600, 1500)), btn('Three short visits a day', () => run(10, 2400, 3)), btn('Stop', () => { if (robot) robot.stop = true; }), btn('Copy result', () => give('Robot player', TABS.robot || 'Not started.'))), hint('A new town played by the real rules, on paper only. It never sleeps or daydreams, so real players take longer. Your changed numbers count.'), out,
         head('Money'), box, head('Change every building'), all('coins', 'Coins times'), all('wait', 'Waiting times'), head('Change one building'), row(pickOne(names(), id, v => { id = TABS.num = v; draw(); }, 'Building')), form, row(btn('Copy my changes', () => give('Changed numbers', 'Changed numbers: ' + changes(), 'Paste this to Claude to make it real for everyone.'), 'dv-red'), btn('Back to normal', () => { prefs.edits = {}; prefs.coins = prefs.wait = 1; settle(); keep(); M().refresh(); fill(); })), hint('These numbers only count in dev mode, until you ask for them in the real game.')];
     },
     Check() {

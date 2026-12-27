@@ -3,7 +3,7 @@
   --paper:#f6f0e3; --paper2:#ece3d0; --ink:#1a1712; --dim:#5a5142; --line:#8d8069; --red:#a2321f;
   --t:max(8px,env(safe-area-inset-top)); --b:max(8px,env(safe-area-inset-bottom));
   --l:max(8px,env(safe-area-inset-left)); --r:max(8px,env(safe-area-inset-right));
-  --toph:98px; --navh:62px;
+  --toph:60px; --navh:62px; --under:calc(var(--t) + var(--toph));   /* --under: where things below the top bar begin; ui.js measures it */
   position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:10;
   color:var(--ink); font:15px/1.35 ui-serif,Cambria,"Noto Serif","Times New Roman",serif;
   -webkit-text-size-adjust:100%; user-select:none; -webkit-user-select:none;
@@ -54,7 +54,7 @@
 /* top bar */
 .sumi-ui .sm-top{
   position:absolute;top:0;left:0;right:0;padding:var(--t) var(--r) 0 var(--l);
-  display:flex;flex-wrap:wrap;gap:0 2px;align-items:center;
+  display:flex;gap:0 2px;align-items:center;
   background:var(--paper);border-bottom:2px solid var(--ink);pointer-events:auto;
 }
 .sumi-ui .sm-stat{display:flex;align-items:center;gap:5px;padding:0 5px;min-height:52px;text-align:left;flex:1 1 auto}
@@ -72,12 +72,19 @@
 .sumi-ui .sm-ring b{font-size:17px;font-variant-numeric:lining-nums}
 .sumi-ui .sm-level{padding-left:0}
 .sumi-ui .sm-level .sm-v{font-size:12px}
-.sumi-ui .sm-goods{flex:1 0 100%;display:flex;justify-content:space-between;gap:4px 6px;border-top:1px solid #cfc3aa;padding:4px 2px 5px;font-size:14px;line-height:1.35}
-.sumi-ui .sm-good{display:flex;align-items:center;gap:3px;white-space:nowrap}
+/* small screens: one short row, and the goods fold out under it */
+.sumi-ui .sm-goodsbtn{margin-left:auto;flex:none;font-size:13px;border-left:1px solid #cfc3aa;border-radius:0}
+.sumi-ui .sm-goodsbtn[aria-expanded=true]{background:var(--ink);color:var(--paper)}
+.sumi-ui .sm-goods{display:none;position:absolute;top:100%;right:var(--r);margin-top:6px;width:176px;flex-direction:column;background:var(--paper);border:2px solid var(--ink);border-radius:6px;padding:4px 12px;font-size:15px}
+.sumi-ui.sm-goods-open .sm-goods{display:flex}
+.sumi-ui.sm-goods-open .sm-town{display:none}
+.sumi-ui .sm-good{display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:34px}
+.sumi-ui .sm-good+.sm-good{border-top:1px solid #dfd5c0}
+.sumi-ui .sm-good b{margin-left:auto}
 .sumi-ui .sm-good b{font-variant-numeric:tabular-nums lining-nums}
 
 /* side quests: portrait chips on small screens, scrolls on large ones */
-.sumi-ui .sm-side{position:absolute;left:var(--l);top:calc(var(--t) + var(--toph));display:flex;flex-direction:column;gap:8px}
+.sumi-ui .sm-side{position:absolute;left:var(--l);top:var(--under);display:flex;flex-direction:column;gap:8px}
 .sumi-ui .sm-qopen,.sumi-ui .sm-scroll .sm-claim{display:none}
 .sumi-ui .sm-chip{display:flex;flex-direction:column;align-items:center;padding:2px 2px 0;min-width:54px;background:var(--paper);border:1.5px solid var(--ink)}
 .sumi-ui .sm-pill{font-size:12px;font-weight:600;line-height:18px;padding:0 4px;margin:0 -2px;align-self:stretch;text-align:center;font-variant-numeric:lining-nums}
@@ -93,15 +100,23 @@
 .sumi-ui .sm-nav:hover{background:var(--paper2)}
 .sumi-ui .sm-nav[aria-expanded=true]{background:var(--ink);color:var(--paper);border-radius:2px}
 .sumi-ui .sm-badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff8ea;font-size:13px;font-weight:600;line-height:20px;text-align:center;font-variant-numeric:lining-nums}
-.sumi-ui .sm-modebar{width:100%;max-width:520px;background:var(--paper);border:2px solid var(--ink);border-radius:6px;padding:8px 10px;pointer-events:auto;display:flex;flex-direction:column;gap:8px}
-.sumi-ui .sm-mtext{display:flex;flex-direction:column;min-height:58px}
+.sumi-ui .sm-modebar{width:100%;max-width:520px;background:var(--paper);border:2px solid var(--mode,var(--ink));border-radius:6px;padding:8px 10px;pointer-events:auto;display:flex;flex-direction:column;gap:8px}
+.sumi-ui .sm-mhead{display:flex;align-items:center;gap:10px;flex:1}
+.sumi-ui .sm-mi{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:4px;background:var(--mode);color:#fff8ea}
+.sumi-ui .sm-mi .sm-i{width:26px;height:26px}
+.sumi-ui .sm-mtext{display:flex;flex-direction:column;justify-content:center;min-height:44px}
+.sumi-ui .sm-mtext>b{color:var(--mode);font-size:17px;line-height:1.2}
+.sumi-ui.sm-m-place{--mode:#2f5a40}.sumi-ui.sm-m-move{--mode:#2f4a78}.sumi-ui.sm-m-road{--mode:#6b4a26}.sumi-ui.sm-m-erase{--mode:#a2321f}
+.sumi-ui.sm-moding::before{content:"";position:absolute;inset:0;border:5px solid var(--mode);opacity:.85}
+.sumi-ui .sm-near{position:absolute;left:0;top:0;pointer-events:auto;background:var(--paper);border:2px solid var(--mode,var(--ink));border-radius:8px;padding:5px;box-shadow:0 3px 10px rgba(26,23,18,.3)}
+.sumi-ui .sm-near .sm-row>.sm-b{flex:none;white-space:nowrap;padding:0 14px}
 .sumi-ui .sm-mtext>span{font-size:14px}
 .sumi-ui .sm-mtext .sm-warn{font-weight:600}
 
 /* panels */
 .sumi-ui .sm-panel{
   position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + var(--navh));margin:0 auto;
-  max-height:calc(100% - var(--b) - var(--navh) - var(--t) - var(--toph));
+  max-height:calc(100% - var(--b) - var(--navh) - var(--under));
   display:flex;flex-direction:column;overflow:hidden;
   background:var(--paper);border:2px solid var(--ink);border-radius:6px;pointer-events:auto;
 }
@@ -177,22 +192,19 @@
 .sumi-ui .sm-help .sm-i{width:24px;height:24px;margin-top:2px}
 
 /* toast */
-.sumi-ui .sm-toast{position:absolute;z-index:5;top:calc(var(--t) + var(--toph));left:calc(var(--l) + 64px);right:var(--r);width:fit-content;max-width:400px;margin:0 auto;padding:8px 14px;background:var(--ink);color:var(--paper);border-radius:4px;font-size:14px;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+.sumi-ui .sm-toast{position:absolute;z-index:5;top:var(--under);left:calc(var(--l) + 64px);right:var(--r);width:fit-content;max-width:400px;margin:0 auto;padding:8px 14px;background:var(--ink);color:var(--paper);border-radius:4px;font-size:14px;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
 .sumi-ui .sm-toast.sm-on{opacity:1;visibility:visible}
 
 /* one-row top bar */
-@media (min-width:640px){
-  .sumi-ui{--toph:62px}
-  .sumi-ui .sm-top{flex-wrap:nowrap}
-  .sumi-ui .sm-stat{flex:none;padding:0 8px}
-  .sumi-ui .sm-goods{flex:0 1 auto;margin-left:auto;border:0;padding:0 4px;font-size:14px}
+@media (max-width:639px){
+  .sumi-ui .sm-stat .sm-l{display:none}
+  .sumi-ui .sm-stat{min-height:48px;gap:4px;padding:0 4px}
+  .sumi-ui .sm-ring{width:38px;height:38px}
+  .sumi-ui .sm-vs{flex-direction:column;gap:0;align-items:flex-start}
+  .sumi-ui .sm-goodsbtn{flex-direction:column;justify-content:center;gap:0;font-size:12px;padding:0 6px}
 }
-@media (min-width:640px) and (max-width:999px){
-  .sumi-ui .sm-stat{padding:0 4px}
-  .sumi-ui .sm-goods{gap:0 10px}
-  .sumi-ui .sm-good{display:grid;grid-template-columns:auto auto;gap:0 4px;line-height:1.2}
-  .sumi-ui .sm-good>.sm-i{grid-row:1/3}
-  .sumi-ui .sm-good>span:nth-child(2){font-size:12px;color:var(--dim)}
+@media (min-width:640px){
+  .sumi-ui .sm-stat{flex:none;padding:0 10px}
 }
 @media (min-width:640px){
   .sumi-ui .sm-modebar{max-width:640px;flex-direction:row;align-items:center}
@@ -201,11 +213,17 @@
 }
 @media (min-width:1000px){
   .sumi-ui{--toph:74px}
+  .sumi-ui .sm-goodsbtn{display:none}
+  .sumi-ui .sm-goods,.sumi-ui.sm-goods-open .sm-goods{position:static;display:flex;flex-direction:row;width:auto;margin:0 0 0 auto;border:0;background:none}
+  .sumi-ui .sm-good{gap:4px;min-height:0}
+  .sumi-ui .sm-good+.sm-good{border:0}
+  .sumi-ui .sm-good b{margin:0}
+  .sumi-ui.sm-goods-open .sm-town{display:flex}
   .sumi-ui .sm-top{left:var(--l);right:var(--r);top:var(--t);padding:2px 10px;border:2px solid var(--ink);border-radius:6px}
   .sumi-ui .sm-stat{padding:0 14px}
   .sumi-ui .sm-v{font-size:17px}
   .sumi-ui .sm-level .sm-v{font-size:15px}
-  .sumi-ui .sm-goods{gap:0 24px;font-size:15px;padding-right:8px}
+  .sumi-ui .sm-goods{gap:0 24px;font-size:15px;padding:0 8px 0 4px}
   .sumi-ui .sm-toast{left:0;right:0}
   .sumi-ui .sm-side{width:264px}
   .sumi-ui .sm-chip{display:none}
@@ -220,7 +238,7 @@
   .sumi-ui .sm-card{left:auto;width:340px}
 }
 @media (min-width:1160px){
-  .sumi-ui .sm-card{bottom:var(--b);max-height:calc(100% - var(--b) - var(--t) - var(--toph))}
+  .sumi-ui .sm-card{bottom:var(--b);max-height:calc(100% - var(--b) - var(--under))}
 }
 /* a wide panel would run into the side scrolls unless the window is large */
 @media (min-width:1000px) and (max-width:1399px),(min-width:1000px) and (max-height:839px){
@@ -266,7 +284,7 @@
 }
 
 /* the village name plate */
-.sumi-ui .sm-town{position:absolute;top:calc(var(--t) + var(--toph) + 6px);right:var(--r);display:flex;align-items:center;gap:8px;min-height:44px;max-width:60%;padding:0 14px 0 5px;pointer-events:auto;cursor:pointer;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:4px;box-shadow:3px 3px 0 rgba(42,34,27,.25);animation:sm-in .5s both}
+.sumi-ui .sm-town{position:absolute;top:var(--under);right:var(--r);display:flex;align-items:center;gap:8px;min-height:44px;max-width:60%;padding:0 14px 0 5px;pointer-events:auto;cursor:pointer;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:4px;box-shadow:3px 3px 0 rgba(42,34,27,.25);animation:sm-in .5s both}
 .sumi-ui .sm-town[hidden]{display:none}
 .sumi-ui .sm-town .sm-kanji{width:30px;height:30px;display:grid;place-items:center;background:var(--red);color:#fbf3df;border-radius:3px;font-size:18px;flex:none}
 .sumi-ui .sm-town b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -355,7 +373,7 @@
   .sumi-ui .sm-guide .sm-talkfoot .sm-b{min-width:60px;padding:0 10px}
 }
 @media (max-width:479px){.sumi-ui .sm-guide{padding-left:112px}.sumi-ui .sm-guide .sm-genbei{height:172px;left:-8px}.sumi-ui .sm-guide .sm-words{font-size:15px}}
-.sumi-ui.sm-errand-2 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-4 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-5 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-4 .sm-item[data-id=road1],.sumi-ui.sm-errand-5 .sm-item[data-id=paddy],.sumi-ui.sm-errand-5 .sm-modebar .sm-red,.sumi-ui.sm-errand-8 .sm-navs .sm-nav:nth-child(3),.sumi-ui.sm-errand-2 .sm-item[data-id=hut],.sumi-ui.sm-errand-2 .sm-modebar .sm-red,
+.sumi-ui.sm-errand-2 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-4 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-5 .sm-navs .sm-nav:first-child:not([aria-expanded=true]),.sumi-ui.sm-errand-4 .sm-item[data-id=road1],.sumi-ui.sm-errand-5 .sm-item[data-id=paddy],.sumi-ui.sm-errand-5 .sm-near .sm-red,.sumi-ui.sm-errand-8 .sm-navs .sm-nav:nth-child(3),.sumi-ui.sm-errand-2 .sm-item[data-id=hut],.sumi-ui.sm-errand-2 .sm-near .sm-red,
 .sumi-ui.sm-errand-3 .sm-side .sm-ok{outline:4px solid var(--red);outline-offset:3px;border-radius:5px;animation:sm-look 1.3s ease-in-out infinite}
 .sumi-ui.sm-errand-2 .sm-item[data-id=hut]{outline-offset:-3px}
 @keyframes sm-look{0%,100%{outline-color:rgba(162,50,31,1)}50%{outline-color:rgba(162,50,31,.25)}}
@@ -410,3 +428,25 @@
 .sumi-ui .sm-filmsay{position:absolute;left:20px;right:20px;bottom:0;height:15%;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(19px,2.5vw,30px);line-height:1.3;color:#f2ecdf;opacity:0;transition:opacity .7s;text-wrap:balance}
 .sumi-ui .sm-filmsay.sm-on{opacity:1}
 .sumi-ui .sm-film.sm-gone .sm-filmsay,.sumi-ui .sm-film.sm-gone .sm-skipall{opacity:0}
+
+/* back after a while, feedback, version */
+.sumi-ui .sm-got{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:8px;border:1.5px solid var(--line);border-radius:4px;background:#fbf7ed}
+.sumi-ui .sm-got .sm-amts{justify-content:center;font-size:17px;font-weight:600}
+.sumi-ui .sm-picks{display:flex;flex-direction:column;gap:6px}
+.sumi-ui .sm-pick{text-align:left}
+.sumi-ui .sm-pick[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sumi-ui .sm-write{font:16px/1.4 inherit;font-family:inherit;font-size:16px;word-break:normal;background:#fffdf6;color:var(--ink)}
+.sumi-ui .sm-dlg-note .sm-name{font-size:16px}
+.sumi-ui .sm-ver{position:absolute;left:calc(var(--l) + 6px);top:calc(var(--t) + 4px);font-size:13px;color:#4a4236}
+
+/* a phone on its side: short bars, and the quest faces in a row */
+@media (max-height:520px) and (orientation:landscape){
+  .sumi-ui{--navh:52px}
+  .sumi-ui .sm-stat{min-height:42px}
+  .sumi-ui .sm-ring{width:36px;height:36px}
+  .sumi-ui .sm-two{flex-direction:row;align-items:baseline;gap:5px}
+  .sumi-ui .sm-nav{min-height:44px;font-size:12px;padding:2px 0}
+  .sumi-ui .sm-nav .sm-i{width:20px;height:20px}
+  .sumi-ui .sm-side{flex-direction:row}
+  .sumi-ui .sm-good{min-height:30px}
+}

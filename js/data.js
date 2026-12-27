@@ -196,13 +196,13 @@
     /* ---------- decorations: charm for nearby homes ---------- */
     pine: {
       name: 'Pine', kanji: '松', cat: 'deco', w: 1, h: 1,
-      cost: { coins: 30 }, buildSec: 4, unlock: 2, xp: 2, max: 20, needsRoad: false,
+      cost: { coins: 30 }, buildSec: 4, unlock: 2, xp: 2, max: 60, needsRoad: false,
       desc: 'A hardy little tree. Homes close by earn a bit more.',
       levels: [{ charm: 2, radius: 2 }]
     },
     lantern: {
       name: 'Stone Lantern', kanji: '灯', cat: 'deco', w: 1, h: 1,
-      cost: { coins: 90 }, buildSec: 8, unlock: 3, xp: 4, max: 16, needsRoad: false,
+      cost: { coins: 90 }, buildSec: 8, unlock: 3, xp: 4, max: 50, needsRoad: false,
       desc: 'Lights the way home at night.',
       levels: [
         { charm: 4, radius: 2, upCost: { coins: 260, wood: 3 }, upSec: 30 },
@@ -211,13 +211,13 @@
     },
     well: {
       name: 'Well', kanji: '井', cat: 'deco', w: 1, h: 1,
-      cost: { coins: 200 }, buildSec: 15, unlock: 4, xp: 8, max: 6, needsRoad: false,
+      cost: { coins: 200 }, buildSec: 15, unlock: 4, xp: 8, max: 16, needsRoad: false,
       desc: 'Clean water and a place to share news.',
       levels: [{ charm: 6, radius: 3 }]
     },
     sakura: {
       name: 'Cherry Tree', kanji: '桜', cat: 'deco', w: 1, h: 1,
-      cost: { coins: 260 }, buildSec: 20, unlock: 5, xp: 9, max: 16, needsRoad: false,
+      cost: { coins: 260 }, buildSec: 20, unlock: 5, xp: 9, max: 60, needsRoad: false,
       desc: 'Grows fuller each time you tend it.',
       levels: [
         { charm: 6, radius: 2, upCost: { coins: 400 }, upSec: 60 },
@@ -227,7 +227,7 @@
     },
     pond: {
       name: 'Carp Pond', kanji: '池', cat: 'deco', w: 2, h: 2,
-      cost: { coins: 650, wood: 4 }, buildSec: 60, unlock: 7, xp: 20, max: 4, needsRoad: false,
+      cost: { coins: 650, wood: 4 }, buildSec: 60, unlock: 7, xp: 20, max: 12, needsRoad: false,
       desc: 'Still water with a few slow carp.',
       levels: [
         { charm: 12, radius: 3, upCost: { coins: 1300, wood: 10 }, upSec: 150 },
@@ -236,7 +236,7 @@
     },
     garden: {
       name: 'Moss Garden', kanji: '庭', cat: 'deco', w: 2, h: 2,
-      cost: { coins: 1200, wood: 10 }, buildSec: 90, unlock: 8, xp: 30, max: 4, needsRoad: false,
+      cost: { coins: 1200, wood: 10 }, buildSec: 90, unlock: 8, xp: 30, max: 12, needsRoad: false,
       desc: 'Moss, stones and quiet. The whole block feels better.',
       levels: [
         { charm: 16, radius: 3, upCost: { coins: 3500, wood: 18 }, upSec: 240 },
@@ -247,25 +247,25 @@
 
     maple: {
       name: 'Maple', kanji: '楓', cat: 'deco', w: 1, h: 1,
-      cost: { coins: 320 }, buildSec: 20, unlock: 6, xp: 10, max: 16, needsRoad: false,
+      cost: { coins: 320 }, buildSec: 20, unlock: 6, xp: 10, max: 60, needsRoad: false,
       desc: 'Red all year round. Nobody has asked it why.',
       levels: [{ charm: 7, radius: 2, upCost: { coins: 800 }, upSec: 90 }, { charm: 10, radius: 3 }]
     },
     bamboo: {
       name: 'Bamboo Grove', kanji: '竹', cat: 'deco', w: 1, h: 1,
-      cost: { coins: 280 }, buildSec: 15, unlock: 7, xp: 9, max: 16, needsRoad: false,
+      cost: { coins: 280 }, buildSec: 15, unlock: 7, xp: 9, max: 60, needsRoad: false,
       desc: 'It creaks a little when the wind is up.',
       levels: [{ charm: 7, radius: 2 }]
     },
     wisteria: {
       name: 'Wisteria Arch', kanji: '藤', cat: 'deco', w: 3, h: 1, gate: true,
-      cost: { coins: 1500, wood: 12 }, buildSec: 90, unlock: 9, xp: 35, max: 4, needsRoad: false,
+      cost: { coins: 1500, wood: 12 }, buildSec: 90, unlock: 9, xp: 35, max: 12, needsRoad: false,
       desc: 'Flowers over the road. Stand it across a street and walk beneath.',
       levels: [{ charm: 17, radius: 3 }]
     },
     bridge: {
       name: 'Red Bridge', kanji: '橋', cat: 'deco', w: 2, h: 2,
-      cost: { coins: 2800, wood: 24 }, buildSec: 120, unlock: 10, xp: 45, max: 3, needsRoad: false,
+      cost: { coins: 2800, wood: 24 }, buildSec: 120, unlock: 10, xp: 45, max: 8, needsRoad: false,
       desc: 'A small bridge over a smaller stream.',
       levels: [{ charm: 22, radius: 3 }]
     },
@@ -701,6 +701,20 @@
   /* Lantern festival: comes round by itself and lasts one evening. homePct is added to what homes pay. */
   var FESTIVAL = { unlock: 5, firstSec: 600, everySec: 2400, lastSec: 180, homePct: 50 };
 
+  /* smaller events, taking turns with the lanterns. good: workshops that make it give pct percent more; fish: better fish bite */
+  var EVENTS = [
+    { id: 'harvest', name: 'Rice Harvest', kanji: '稔', good: 'rice', pct: 50, fleck: '#d9a93a', text: 'The paddies have turned gold, and everyone is out with a sickle.', gives: 'Rice paddies give 50% more rice', button: 'To the fields', end: 'The last sheaf is in. What a harvest.' },
+    { id: 'cedar', name: 'Cedar Days', kanji: '杉', good: 'wood', pct: 50, fleck: '#6f7f4a', text: 'Good dry weather, sharp axes, and songs from the hill.', gives: 'Woodyards give 50% more wood', button: 'Sharpen the axes', end: 'The axes are put away. The yard smells of cedar.' },
+    { id: 'tea', name: 'First Tea', kanji: '茶', good: 'tea', pct: 50, fleck: '#8fae4e', text: 'The first leaves of the year. The whole town smells green.', gives: 'Tea fields give 50% more tea', button: 'Bring the baskets', end: 'The first tea is picked and drying.' },
+    { id: 'loom', name: 'Weavers’ Fair', kanji: '織', good: 'cloth', pct: 50, fleck: '#b5523e', text: 'Bright cloth hangs in every lane, and the looms do not stop.', gives: 'Weavers give 50% more cloth', button: 'Hang the cloth', end: 'The cloth is folded away until next time.' },
+    { id: 'carp', name: 'Carp Day', kanji: '鯉', fish: 1, fleck: '#6f9bab', text: 'The river is high and full of shadows. Bring your rod.', gives: 'Better fish bite', button: 'To the river', end: 'The river is quiet again.' }
+  ];
+
+  /* what homes earn with the game closed: for this many hours at most, at this share of their usual pace */
+  var OFFLINE = { hours: 8, share: 0.25 };
+
+  var VERSION = '1.1';                   // shown in the menu and sent with feedback; raise it with every release
+
   window.SUMI.DATA = {
     GRID: 36,
     PLOT: 6,
@@ -730,6 +744,9 @@
     QUESTS: QUESTS,
     VISITS: VISITS,
     FESTIVAL: FESTIVAL,
+    VERSION: VERSION,
+    EVENTS: EVENTS,
+    OFFLINE: OFFLINE,
     RIVER: { y: 24, h: 4 },             // crosses the whole map just past the edge of the first one, so no older town stands in it
     FISHING: FISHING,
     TRIPS: TRIPS

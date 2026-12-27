@@ -115,7 +115,7 @@ UI.levelUp(level, reward, unlockedIds)   UI.setMode({mode:'normal'|'place'|'road
 UI.offline(summary)  // {seconds, ready}
 UI.plot(p, info)     // land purchase dialog
 api: { act(id), upgrade(id), skip(id), remove(id), startMove(id), startPlace(type), startRoad(), startErase(),
-       confirmPlace(), cancelMode(), claimQuest(id), buyPlot(p), toggleMute()->bool, toggleAscii()->bool, resetGame(), focusQuest(id), now(), game() }
+       confirmPlace(), cancelMode(), claimQuest(id), buyPlot(p), toggleMute()->bool, sendNote(kind,text,contact)->Promise<bool>, resetGame(), focusQuest(id), now(), game() }
 ```
 Layout: top bar (level + XP ring, coins, ink, residents/jobs, goods), quest scrolls at the left, bottom bar (Build, Road, Erase, Quests, Menu),
 build drawer with category tabs, building card, confirm/cancel buttons while placing. Touch targets at least 44px. Escape closes things.
@@ -165,3 +165,15 @@ These replace the older numbers above.
 - The game must behave the same without it: every hook in `js/main.js` starts with `Dev &&` or `Dev ?`. The film has `pause` and `jump` for it.
 - Speed and skipped hours change `Date.now` inside dev mode only. Prices are changed in `SUMI.DATA` from a clean copy (`applyData`).
 - The robot player (`play`) uses the real rules on a town kept in memory. Always playing: level 30 after about 20 hours. Looking every 10 minutes: about 125 hours.
+
+## Version 1.1 (after Fay's first round)
+
+- **Turning.** `b.flip` is 0 to 3: front left, front right, then the same two seen from behind. Gates only use 0 and 1. Old saves (`1` or `true`) still load. Back views live in `js/ink-backs.js`, which `Art.wantBacks()` fetches when somebody places, moves or turns a building; until a picture is open the front view stands in. `python tools/bake.py backs` repaints them.
+- **Drawing order.** Each arched bridge is one item (`arch: true`) in main.js `stack`, next to the buildings; `order` holds only buildings. Whoever walks on a bridge is painted between its deck and its near rail. `b.span` already means something else (a three-tile gate).
+- **Roads.** Every arm reaches the edge of its tile and has the same width. Corners and crossings are a middle piece plus short arms.
+- **Away.** `Sim.earnAway(g, ms)` pays homes for later rounds: at most `DATA.OFFLINE.hours`, at `DATA.OFFLINE.share` of their pace, coins only. Called once after loading and when a hidden page comes back.
+- **Events.** `g.fest.kind` names one of `DATA.EVENTS`; without it the festival is the lanterns. `Sim.feast(g)` gives the event, `Sim.festive(g)` is true only for the lanterns. They take turns.
+- **Modes.** Placing repeats until Done, except during Genbei's lessons. Erasing makes the town see-through and asks before a building goes. Buttons for placing sit in `.sm-near`, moved by `UI.anchor`.
+- **Top bar.** Under 1000 px wide the goods fold into a list. `--under` is the measured bottom of the bar; hang things from it.
+- **Feedback.** `api.sendNote` posts to Formspree. It is the only thing the game sends anywhere, only when Send is pressed, and the dialog lists what goes along. Tests must replace `fetch`.
+- `DATA.VERSION` goes up with every release. The ASCII view is gone.

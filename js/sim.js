@@ -175,7 +175,8 @@ window.SUMI = window.SUMI || {};
   function outputOf(g, b) {
     var lv = lvOf(b, b.held || b.lvl), pct = charmPct(g, b), out = {};
     if (festive(g) && defOf(b.type).cat === 'home') pct += D().FESTIVAL.homePct;
-    for (var k in lv.out) if (own(lv.out, k)) out[k] = k === 'coins' ? Math.round(lv.out[k] * (100 + pct) / 100) : lv.out[k];
+    var ev = feast(g);
+    for (var k in lv.out) if (own(lv.out, k)) out[k] = k === 'coins' ? Math.round(lv.out[k] * (100 + pct) / 100) : ev && ev.good === k ? Math.ceil(lv.out[k] * (100 + ev.pct) / 100) : lv.out[k];
     return out;
   }
 
@@ -233,6 +234,24 @@ window.SUMI = window.SUMI || {};
       emit(g, { type: 'done', b: e.b, what: e.was });
       addXp(g, defOf(e.b.type).xp); // upgrades teach the same as building does
     });
+  }
+
+  // While nobody plays, homes keep earning, more slowly and for a limited time (D().OFFLINE). Every timer has already
+  // finished its first round by itself; this adds the rounds after it. Coins only. Returns what was added, or null.
+  function earnAway(g, ms) {
+    var O = D().OFFLINE, n = 0;
+    if (!O || !(ms > 60000)) return null;
+    var sec = Math.min(ms / 1000, O.hours * 3600) * O.share;
+    g.buildings.forEach(function (b) {
+      var lv = lvOf(b, b.held || b.lvl), def = defOf(b.type);
+      if (b.state !== 'ready' || !isAuto(def, lv) || !(lv.out.coins > 0) || !onRoad(g, b)) return;
+      n += Math.max(0, Math.floor(sec / lv.cycleSec) - 1) * Math.round(lv.out.coins * (100 + charmPct(g, b)) / 100);
+    });
+    if (!n) return null;
+    add(g, 'coins', n);
+    g.stats.collected.coins = Math.min(BIG, (g.stats.collected.coins || 0) + n);
+    refreshQuests(g);
+    return { coins: n };
   }
 
   // ---------- quests ----------
@@ -296,7 +315,15 @@ window.SUMI = window.SUMI || {};
   // ---------- travellers and the lantern festival ----------
   // Both only ever begin at the moment of a tick, so a long absence never piles them up: one is waiting on return.
   function roll(g) { g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0; return g.seed / 4294967296; }
-  function festive(g) { return !!g.fest && g.now < g.fest.t1; }
+  // The lantern festival and the smaller events take turns. g.fest.kind names the event; without one it is the lanterns.
+  function festive(g) { return !!g.fest && !g.fest.kind && g.now < g.fest.t1; }
+  function eventDef(id) { return (D().EVENTS || []).filter(function (e) { return e.id === id; })[0] || null; }
+  function feast(g) { return g.fest && g.fest.kind && g.now < g.fest.t1 ? eventDef(g.fest.kind) : null; }
+  function nextFeast(g) {
+    if (g.feasts % 2 === 0) return '';                                  // every other one is the lanterns
+    var can = (D().EVENTS || []).filter(function (e) { return e.id !== g.lastFeast && (e.fish ? !!dockOf(g) : g.buildings.some(function (b) { return finished(b) && lvOf(b).out && own(lvOf(b).out, e.good); })); });
+    return can.length ? can[Math.floor(roll(g) * can.length)].id : '';
+  }
   function canAsk(g, k) {
     var a = D().VISITS.ask[k];
     return own(g.goods, k) && g.buildings.some(function (b) { return b.type === a.from && finished(b); });
@@ -327,8 +354,12 @@ window.SUMI = window.SUMI || {};
     }
     if (F && g.level >= F.unlock) {
       if (g.festAt == null) g.festAt = g.now + F.firstSec * 1000;
-      if (g.fest && g.now >= g.fest.t1) { g.fest = null; g.festAt = g.now + F.everySec * 1000; emit(g, { type: 'festival', state: 'end' }); }
-      if (!g.fest && g.now >= g.festAt) { g.fest = { t0: g.now, t1: g.now + F.lastSec * 1000 }; emit(g, { type: 'festival', state: 'start' }); }
+      if (g.fest && g.now >= g.fest.t1) { var over = g.fest.kind || ''; g.fest = null; g.festAt = g.now + F.everySec * (D().EVENTS ? 500 : 1000); emit(g, { type: 'festival', state: 'end', kind: over }); }
+      if (!g.fest && g.now >= g.festAt) {
+        g.fest = { t0: g.now, t1: g.now + F.lastSec * 1000 }; var kind = nextFeast(g); g.feasts++;
+        if (kind) { g.fest.kind = kind; g.lastFeast = kind; }
+        emit(g, { type: 'festival', state: 'start', kind: kind });
+      }
     }
   }
   function visitor(g) {
@@ -371,7 +402,8 @@ window.SUMI = window.SUMI || {};
       if (r.ink) g.visit.reward.ink = 1;
       if (v.yes) g.visit.yes = 1;
     }
-    if (F && isObj(s.fest) && isNum(s.fest.t1)) { var t1 = far(s.fest.t1, F.lastSec); g.fest = { t0: t1 - F.lastSec * 1000, t1: t1 }; }
+    if (F && isObj(s.fest) && isNum(s.fest.t1)) { var t1 = far(s.fest.t1, F.lastSec); g.fest = { t0: t1 - F.lastSec * 1000, t1: t1 }; if (eventDef(s.fest.kind)) g.fest.kind = s.fest.kind; }
+    g.feasts = count(s.feasts, 0); g.lastFeast = eventDef(s.lastFeast) ? s.lastFeast : '';
   }
 
   // ---------- fishing ----------
@@ -381,7 +413,8 @@ window.SUMI = window.SUMI || {};
   function dockOf(g) { return g.buildings.filter(function (b) { return defOf(b.type).fishing && finished(b); })[0] || null; }
   function cast(g, night) {
     if (!F() || !dockOf(g)) return fail('Build a Fishing Dock first.');
-    var names = Object.keys(F().grades), odds = F().rods[g.fishing.rod].odds, r = roll(g) * 100, i = 0;
+    var names = Object.keys(F().grades), odds = F().rods[g.fishing.rod].odds, r = roll(g) * 100, i = 0, ev = feast(g);
+    if (ev && ev.fish) r = Math.max(r, roll(g) * 100);                    // a second chance at something better
     while (i < names.length - 1 && r >= odds[i]) r -= odds[i++];
     var pool = [];
     for (; i >= 0 && !pool.length; i--) pool = F().fish.filter(function (f) { return f.grade === names[i] && (!f.night || night) && (!f.fest || festive(g)) && (!f.rod || g.fishing.rod >= f.rod); });
@@ -575,7 +608,7 @@ window.SUMI = window.SUMI || {};
     var size = dim(r.type, r.flip);
     if (blocked(g, size.w, size.h, r.x, r.y, null, false, null, placing(r.type))) return null;
     var b = { id: 0, type: r.type, x: r.x, y: r.y, lvl: clamp(count(r.lvl, 1), 1, def.levels.length), state: 'idle', t0: g.now, t1: g.now };
-    if (r.flip && !def.shore) b.flip = r.flip === true ? true : 1;
+    if (r.flip && !def.shore) b.flip = r.flip === true ? true : def.gate ? 1 : clamp(count(r.flip, 1), 1, 3);
     if (def.gate) b.span = 1;
     var lv = lvOf(b), auto = isAuto(def, lv), works = auto || (isManual(def) && hasKeys(lv.out));
     if (works && isInt(r.held) && r.held >= 1) b.held = Math.min(r.held, b.lvl);
@@ -656,7 +689,7 @@ window.SUMI = window.SUMI || {};
     return JSON.parse(JSON.stringify({
       v: 2, grid: D().GRID, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
       plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats, helpers: g.helpers,
-      seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt,
+      seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt, feasts: g.feasts, lastFeast: g.lastFeast,
       fishing: g.fishing, gifts: g.gifts, trips: g.trips
     }));
   }
@@ -683,7 +716,7 @@ window.SUMI = window.SUMI || {};
     // Something finishing right now may pay for it or unlock it.
     if (!c.ok) { tick(g, now); c = canPlace(g, type, x, y, null, flip); if (!c.ok) return c; } else advance(g, now);
     var b = { id: g.nextId++, type: type, x: x, y: y, lvl: 1, state: 'building', t0: 0, t1: 0 };
-    if (flip && !defOf(type).shore) b.flip = 1;
+    if (flip && !defOf(type).shore) b.flip = defOf(type).gate ? 1 : flip;
     if (defOf(type).gift) g.gifts[type]--;
     if (defOf(type).gate) b.span = 1;
     pay(g, defOf(type).cost);
@@ -717,18 +750,18 @@ window.SUMI = window.SUMI || {};
     delete g.roads[key(x, y)];
     return { ok: true, why: '' };
   }
-  // turn a building to face the other way; which way it faces changes nothing but the picture
+  // turn a building a quarter round (0 front left, 1 front right, 2 and 3 seen from behind); it changes nothing but the picture
   function turn(g, id) {
     var b = byId(g, id);
     if (!b) return fail('That building is gone.');
     if (defOf(b.type).shore) return fail('It has to face the river.');
-    var flip = b.flip ? 0 : 1;
+    var flip = defOf(b.type).gate ? (b.flip ? 0 : 1) : ((+b.flip || 0) + 1) % 4;
     if (defOf(b.type).gate) {                       // a gate swings round the tile the road runs under
       var x = b.x + (flip ? 1 : -1), y = b.y + (flip ? -1 : 1), c = canPlace(g, b.type, x, y, id, flip);
       if (!c.ok) return c;
       b.x = x; b.y = y;
     }
-    if (flip) b.flip = 1; else delete b.flip;
+    if (flip) b.flip = flip; else delete b.flip;
     return { ok: true, why: '' };
   }
   function move(g, id, x, y, flip) {
@@ -736,7 +769,7 @@ window.SUMI = window.SUMI || {};
     if (!b) return fail('That building is gone.');
     if (flip === undefined) flip = b.flip;
     var c = canPlace(g, b.type, x, y, id, flip);
-    if (c.ok) { b.x = x; b.y = y; if (flip) b.flip = 1; else delete b.flip; }
+    if (c.ok) { b.x = x; b.y = y; if (flip) b.flip = defOf(b.type).gate ? 1 : flip; else delete b.flip; }
     return c;
   }
   function remove(g, id) {
@@ -949,6 +982,6 @@ window.SUMI = window.SUMI || {};
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
     claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, wet: wet, reach: reach, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,
-    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, at: at, drain: drain
+    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, feast: feast, earnAway: earnAway, at: at, drain: drain
   };
 })();

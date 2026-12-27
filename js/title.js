@@ -171,7 +171,7 @@ function latin(text, s, col) { const adv = [...text].reduce((a, k) => a + LATIN[
     const scene = el('canvas', 'sm-tscene'), fall = el('canvas', 'sm-tfall'); scene.setAttribute('aria-hidden', 'true'); fall.setAttribute('aria-hidden', 'true');
     window.removeEventListener('resize', repaint); repaint = () => paint(scene); window.addEventListener('resize', repaint); paint(scene);
     E = el('div', 'sm-title', scene, fall, h1, el('div', 'sm-tfoot', main, links));
-    root.classList.add('sm-titled'); root.append(E); petals(fall); menu().focus({ preventScroll: true });
+    E.append(el('span', 'sm-ver', 'Version ' + SUMI.DATA.VERSION)); root.classList.add('sm-titled'); root.append(E); petals(fall); menu().focus({ preventScroll: true });
   }
   SUMI.Title = { show, close, get open() { return !!E; } };
 })();

@@ -19,9 +19,9 @@ window.SUMI = window.SUMI || {};
   const N = DATA.GRID, PLOTS = N / DATA.PLOT;
   const WORLD = { x: -N * HW, y: -HH - 8, w: N * HW * 2, h: N * HH * 2 + 24 };
 
-  let W = 0, H = 0, DPR = 1, g = null, ascii = false;
+  let W = 0, H = 0, DPR = 1, g = null;
   const cam = { x: 0, y: 11 * 32, z: 1 };
-  let groundDirty = true, order = [], orderKey = '', floats = [], people = [];
+  let groundDirty = true, order = [], stack = [], orderKey = '', floats = [], people = [];
   let mode = { mode: 'normal' }, ghost = null, selected = null, resetting = false, dayStart = Date.now();
   let guest = null, tour = 9;          // tour: 0 the opening, 1..8 Genbei's lessons, 9 finished
   let wash = null;                     // the pale town of the opening: null, or { t0 } with t0 = when the colour starts to spread
@@ -37,7 +37,7 @@ window.SUMI = window.SUMI || {};
   const inGrid = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
   const plotOf = (x, y) => Math.floor(x / DATA.PLOT) + PLOTS * Math.floor(y / DATA.PLOT);
   const isRoad = (x, y) => !!g.roads[x + ',' + y];
-  const size = b => Sim.dim(b.type, b.flip);   // a turned gate has a turned footprint
+  const size = b => b.arch ? b : Sim.dim(b.type, b.flip);   // a turned gate has a turned footprint
   const centre = b => { const d = size(b); return iso(b.x + (d.w - 1) / 2, b.y + (d.h - 1) / 2); };
   const now = () => Date.now();
 
@@ -85,12 +85,14 @@ window.SUMI = window.SUMI || {};
   /* ---------- ground: baked once per change ---------- */
   function bakeGround() { groundDirty = false; Art.ground(ground, WORLD, GROUND_SCALE, g); }
 
-  /* ---------- painter's order: a true occlusion sort, since footprints differ ---------- */
+  /* ---------- painter's order: a true occlusion sort, since footprints differ. An arched bridge is one long thing in it,
+     so its own pieces can never land on each other: stack = buildings and bridges, order = only the buildings ---------- */
   function sortBuildings() {
-    const key = g.buildings.map(b => b.id + ':' + b.x + ',' + b.y + (b.flip ? 'f' : '')).join('|');
+    findSpans();
+    const key = g.buildings.map(b => b.id + ':' + b.x + ',' + b.y + (b.flip ? 'f' : '')).join('|') + '/' + [...spans].join();
     if (key === orderKey) return;
     orderKey = key;
-    const list = g.buildings.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y));
+    const list = g.buildings.concat([...spans].map(x => ({ arch: true, id: 'arch' + x, x, y: DATA.RIVER.y, w: 1, h: DATA.RIVER.h }))).sort((a, b) => (a.x + a.y) - (b.x + b.y));
     const seen = new Set(), out = [];
     const visit = b => {
       if (seen.has(b.id)) return;
@@ -99,7 +101,7 @@ window.SUMI = window.SUMI || {};
       out.push(b);
     };
     list.forEach(visit);
-    order = out;
+    stack = out; order = out.filter(b => !b.arch);
   }
   function behind(a, b) {
     const da = size(a), db = size(b);
@@ -171,12 +173,14 @@ window.SUMI = window.SUMI || {};
     return [];
   }
   /* arched bridges: which columns, the pieces to draw, and how high someone on one stands */
-  let spans = new Set(), spansKey = null, decks = [], rails = [];
+  let spans = new Set(), spansKey = null, decks = [];
   function findSpans() {
     const R = DATA.RIVER; if (!R) return; const key = Object.keys(g.roads).filter(k => Sim.wet(0, +k.split(',')[1])).join(' '); if (key === spansKey) return;
-    spansKey = key; spans = Art.arches(g.roads); decks = []; rails = [];
-    for (const x of spans) for (let y = R.y; y < R.y + R.h; y++) { const o = { x, y, tx: x, ty: y, t: 0, joined: [spans.has(x - 1), spans.has(x + 1)] }; decks.push(Object.assign({ deck: 1 }, o)); rails.push(Object.assign({ deck: 2 }, o)); }
+    spansKey = key; spans = Art.arches(g.roads); decks = [];
+    for (const x of spans) for (let y = R.y; y < R.y + R.h; y++) decks.push({ x, y });
   }
+  const onSpan = p => spans.has(p.x) && Sim.wet(0, p.y) ? p.x : spans.has(p.tx) && Sim.wet(0, p.ty) ? p.tx : null;
+  function bridge(b, part) { for (let y = b.y; y < b.y + b.h; y++) Art.drawBridge(ctx, b.x, y, part, [spans.has(b.x - 1), spans.has(b.x + 1)]); }
   const rise = (x, y) => spans.has(Math.round(x)) ? Art.archAt(y + 0.5) : 0;
   /* one boat goes up and down the middle of the river, under the arches and round whatever stands in the water */
   let lane = null, laneKey = '';
@@ -266,7 +270,7 @@ window.SUMI = window.SUMI || {};
   }
 
   /* ---------- drawing ---------- */
-  const festK = t => g.fest ? smooth(g.fest.t0, g.fest.t0 + 5000, t) * (1 - smooth(g.fest.t1 - 5000, g.fest.t1, t)) : 0;   // a festival brings its own night
+  const festK = t => g.fest && !g.fest.kind ? smooth(g.fest.t0, g.fest.t0 + 5000, t) * (1 - smooth(g.fest.t1 - 5000, g.fest.t1, t)) : 0;   // a festival brings its own night
   let titled = null;                    // the title screen is up: null, or the camera to drift round { x, y }
   function nightNow(t) {
     if (wash) return { night: 0, dusk: 0, fest: 0 };
@@ -334,9 +338,10 @@ window.SUMI = window.SUMI || {};
     for (const q of r.list) { const k = size(q.b); diamond(q.b.x, q.b.y, k.w, k.h, q.gain ? 'rgba(205,163,73,.62)' : 'rgba(120,112,98,.40)', q.gain ? '#7a5a12' : '#6b6354'); }
   }
   function reachSigns(n) {
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 13px Georgia, serif'; ctx.lineJoin = 'round';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 13px Georgia, serif'; ctx.lineJoin = 'round'; const put = [];
     for (const q of n.r.list) {
       const text = q.gain ? '+' + q.gain + '%' : 'Full', [x, y0] = bubblePos(q.b), y = y0 + 6, w = ctx.measureText(text).width + 14;
+      if (put.some(p => Math.abs(p[0] - x) < (p[2] + w) / 2 + 3 && Math.abs(p[1] - y) < 23)) continue; put.push([x, y, w]);   // never two on top of each other; the gold ground still marks the home
       ctx.fillStyle = q.gain ? '#fbf3dc' : '#e6dfd0'; ctx.strokeStyle = q.gain ? '#7a5a12' : '#6b6354'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.rect(x - w / 2, y - 10, w, 20); ctx.fill(); ctx.stroke();
       ctx.fillStyle = q.gain ? '#6a4a08' : '#575044'; ctx.fillText(text, x, y + 1);
     }
@@ -378,25 +383,24 @@ window.SUMI = window.SUMI || {};
     const near = titled || wash ? null : reachNow(); if (near) reachGround(near);
     // buildings with walkers threaded between them
     const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(W, H);
-    const slots = order.map(() => []), first = [];
-    findSpans();
-    const strings = n.fest > 0.01 ? garlands() : [], crowd = ferry(t).concat(decks, people, guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), rails, strings);
+    const slots = stack.map(() => []), first = [];
+    const strings = n.fest > 0.01 ? garlands() : [], crowd = ferry(t).concat(people, guest && guest.path ? [guest] : [], trekkers(), Object.values(hands), strings), upon = {};
     for (const p of crowd) {
-      let at = -1;
+      const over = p.boat ? null : onSpan(p); if (over !== null) { (upon[over] = upon[over] || []).push(p); continue; }   // on a bridge: painted with it
+      let at = -1, under = stack.length;
       const px = p.b !== undefined ? p.x : p.t < 0.5 ? p.x : p.tx, py = p.b !== undefined ? p.y : p.t < 0.5 ? p.y : p.ty;
-      for (let i = 0; i < order.length; i++) {
-        const b = order[i], d = size(b);
+      for (let i = 0; i < stack.length; i++) {
+        const b = stack[i], d = size(b);
+        if (b.arch && p.boat) { if (Math.abs(b.x - px) < 1.5) under = Math.min(under, i); else if (b.x < px) at = i; continue; }
         // only buildings that share the walker's strip of screen can hide them or be hidden
         const pw = (px - py) * HW;
         if (pw + 12 < (b.x - b.y - d.h) * HW || pw - 12 > (b.x + d.w - b.y) * HW) continue;
         if (b.x + d.w <= px || b.y + d.h <= py) at = i;
       }
+      at = Math.min(at, under - 1);                              // under a bridge the boat has to be painted before it
       (at < 0 ? first : slots[at]).push(p);
     }
-    const sail = crowd.find(p => p.boat);                        // under a bridge the boat has to be painted before it
-    if (sail) { const lists = [first].concat(slots), from = lists.findIndex(l => l.includes(sail)); let to = from; decks.forEach(k => { if (Math.abs(k.x - sail.x) < 1.5) to = Math.min(to, lists.findIndex(l => l.includes(k))); }); if (to < from) { lists[from].splice(lists[from].indexOf(sail), 1); lists[to].unshift(sail); } }
     const walk = p => {
-      if (p.deck) return Art.drawBridge(ctx, p.x, p.y, p.deck - 1, p.joined);
       if (p.b !== undefined) return Art.garland(ctx, p.a, p.b, n.fest, p.x * 3 + p.y, reduced ? 0 : t / 1000);
       if (p.boat) { const [bx, by] = iso(p.x, p.y); return Art.drawBoat(ctx, bx, by, p.boat, reduced ? 0 : t / 1000 % 1e5); }
       const x = p.x + (p.tx - p.x) * p.t, y = p.y + (p.ty - p.y) * p.t, [wx, wy0] = iso(x, y), wy = wy0 - rise(x, y);
@@ -405,13 +409,15 @@ window.SUMI = window.SUMI || {};
       ctx.globalAlpha = 1;
     };
     first.forEach(walk);
-    order.forEach((b, i) => {
+    if (mode.mode === 'erase') for (const b of order) { const d = size(b); diamond(b.x, b.y, d.w, d.h, 'rgba(162,50,31,.10)', 'rgba(162,50,31,.55)'); }
+    stack.forEach((b, i) => {
+      if (b.arch) { const l = upon[b.x] || []; bridge(b, 0); l.filter(p => p.b === undefined).forEach(walk); bridge(b, 1); l.filter(p => p.b !== undefined).forEach(walk); slots[i].forEach(walk); return; }
       const [wx, wy] = iso(b.x, b.y), sp = spriteOf(b);
       const left = wx - sp.ax, top = wy - sp.ay;
       if (left < x1 && left + sp.w > x0 && top < y1 && top + sp.h > y0) {
         const d = size(b);
         if (selected === b.id) diamond(b.x, b.y, d.w, d.h, 'rgba(176,58,46,.16)', '#b03a2e');
-        ctx.globalAlpha = (mode.mode === 'move' && ghost && ghost.id === b.id) ? 0.25 : editing && mode.mode !== 'erase' ? 0.72 : 1;
+        ctx.globalAlpha = (mode.mode === 'move' && ghost && ghost.id === b.id) ? 0.25 : mode.mode === 'erase' ? 0.34 : editing ? 0.72 : 1;   // see-through while erasing, to reach what stands behind
         blit(sp, wx, wy);
         ctx.globalAlpha = 1;
       }
@@ -420,6 +426,7 @@ window.SUMI = window.SUMI || {};
 
     drawLight(n);
     if (n.fest > 0.01) { worldTransform(); for (const p of strings) if (p.b) Art.garlandGlow(ctx, p.a, p.b, n.fest); Art.skyLanterns(ctx, x0, y0, x1, y1, reduced ? 9 : t / 1000 % 1e5, n.fest); }
+    const ev = titled || wash ? null : Sim.feast(g); if (ev && !reduced) flecks(ev, t);
     Snd.setNight(n.night);
 
     if (wash) {
@@ -454,13 +461,13 @@ window.SUMI = window.SUMI || {};
     if (ghost) {
       const d = size(ghost), [wx, wy] = iso(ghost.x, ghost.y);
       diamond(ghost.x, ghost.y, d.w, d.h, ghost.ok ? 'rgba(93,115,80,.38)' : 'rgba(176,58,46,.34)', ghost.ok ? '#5d7350' : '#b03a2e');
-      ctx.globalAlpha = 0.85; blit(Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0, ghost.flip), wx, wy); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.85; const sp = Art.sprite(ghost.type, ghost.lvl || 1, bucket(), ghost.id || 0, ghost.flip); blit(sp, wx, wy); ctx.globalAlpha = 1;
+      const low = iso(ghost.x + d.w - 1, ghost.y + d.h - 1)[1] + HH, foot = toScreen(centre(ghost)[0], low); UI.anchor(foot[0], foot[1], toScreen(0, wy - sp.ay + maskOf(sp).top * sp.h)[1], W, H);
     }
     if (near) reachSigns(near);
     drawFloats(t);
     if (Dev) { worldTransform(); Dev.overlay(ctx, t); }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    if (ascii && SUMI.ascii) SUMI.ascii(ctx, cv, W, H, n.night);
   }
 
   function drawLight(n) {
@@ -481,6 +488,16 @@ window.SUMI = window.SUMI || {};
       }
       ctx.globalCompositeOperation = 'source-over';
     }
+  }
+
+  /* small events have something in the air: chaff, leaves, threads. It drifts over the screen and thins out at both ends */
+  function flecks(ev, t) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = ev.fleck; const s = t / 1000 % 1e5, a = smooth(g.fest.t0, g.fest.t0 + 3000, t) * (1 - smooth(g.fest.t1 - 3000, g.fest.t1, t));
+    for (let i = 0, n = Math.min(46, Math.round(W * H / 16000)); i < n; i++) {
+      const v = 16 + 20 * rnd(i, 1), y = (rnd(i, 2) * H + s * v) % (H + 40) - 20, x = ((rnd(i, 3) * W + s * v * 0.45 + Math.sin(s * 0.9 + i) * 16) % (W + 40)) - 20;
+      ctx.globalAlpha = a * (0.45 + 0.4 * rnd(i, 4)); ctx.beginPath(); ctx.ellipse(x, y, 4.2, 1.7, s * (0.5 + rnd(i, 5)) + i, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   let strung = null, strungKey = '';
@@ -507,7 +524,8 @@ window.SUMI = window.SUMI || {};
       const label = g.level < i.level ? 'Level ' + i.level : coins.toLocaleString('en') + ' coins';
       ctx.fillStyle = 'rgba(242,236,223,.92)'; ctx.strokeStyle = 'rgba(26,23,18,.5)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.rect(wx - 44, wy - 19, 88, 38); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#3a342b'; ctx.font = '600 12px Georgia, serif'; ctx.fillText('New land', wx, wy - 7);
+      ctx.fillStyle = '#3a342b'; ctx.font = '600 12px Georgia, serif'; ctx.fillText('New land', wx + 7, wy - 7);
+      ctx.fillRect(wx - 34, wy - 9, 9, 7); ctx.strokeStyle = '#3a342b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(wx - 29.5, wy - 9.5, 2.9, Math.PI, 0); ctx.stroke();   // a small lock
       ctx.fillStyle = i.ok ? '#8f2d23' : '#5e574b'; ctx.font = '11px Georgia, serif'; ctx.fillText(label, wx, wy + 8);
     }
   }
@@ -538,7 +556,7 @@ window.SUMI = window.SUMI || {};
     if (DATA.BUILDINGS[ghost.type].shore) ghost.y = DATA.RIVER.y;      // it slides along the bank
     const r = Sim.canPlace(g, ghost.type, ghost.x, ghost.y, ghost.id, ghost.flip);
     ghost.ok = r.ok;
-    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, note: reachWords(ghost), turns: Art.turns(ghost.type) });
+    UI.setMode({ mode: mode.mode, type: ghost.type, valid: r.ok, why: r.why, note: reachWords(ghost), turns: Art.turns(ghost.type), done: !!ghost.done });
   }
   function moveGhost(sx, sy) {
     const d = size(ghost), [wx, wy] = toWorld(sx, sy);
@@ -553,10 +571,10 @@ window.SUMI = window.SUMI || {};
     for (let j = 0; j < d.h; j++) if (isRoad(x - 1, y + j) || isRoad(x + d.w, y + j)) return true;
     return false;
   }
-  function bestSpot(type) {
-    const [cx, cy] = tileOf(cam.x, cam.y), def = DATA.BUILDINGS[type];
+  function bestSpot(type, from, face) {     // from: stay close to this tile. face: keep looking this way
+    const [cx, cy] = from || tileOf(cam.x, cam.y), def = DATA.BUILDINGS[type];
     let best = null, score = 1e9;
-    for (const flip of def.gate ? [0, 1] : [0]) {
+    for (const flip of face !== undefined ? [face] : def.gate ? [0, 1] : [0]) {
       const d = Sim.dim(type, flip);
       for (let x = 0; x <= N - d.w; x++) for (let y = 0; y <= N - d.h; y++) {
         if (!Sim.canPlace(g, type, x, y, null, flip).ok) continue;
@@ -565,7 +583,7 @@ window.SUMI = window.SUMI || {};
         if (s < score) { score = s; best = [x, y, flip]; }
       }
     }
-    return best || [clamp(cx, 0, N - def.w), def.shore ? DATA.RIVER.y : clamp(cy, 0, N - def.h), 0];
+    return best || [clamp(cx, 0, N - def.w), def.shore ? DATA.RIVER.y : clamp(cy, 0, N - def.h), face || 0];
   }
 
   /* ---------- what the UI can ask for ---------- */
@@ -586,10 +604,12 @@ window.SUMI = window.SUMI || {};
     remove(id) { const r = Sim.remove(g, id); if (r.ok) { select(null); Snd.brush(); } else fail(r); refresh(); return r; },
     startMove(id) {
       const b = find(id); if (!b) return;
+      if (Art.turns(b.type)) Art.wantBacks();
       setMode({ mode: 'move', type: b.type });
       ghost = { type: b.type, id: b.id, x: b.x, y: b.y, lvl: b.lvl, flip: b.flip }; checkGhost();
     },
     startPlace(type) {
+      if (Art.turns(type)) Art.wantBacks();
       const [x, y, flip] = bestSpot(type);
       setMode({ mode: 'place', type }); ghost = { type, x, y, flip };
       const d = Sim.dim(type, flip), [wx, wy] = iso(x + (d.w - 1) / 2, y + (d.h - 1) / 2), [sx, sy] = toScreen(wx, wy);
@@ -599,16 +619,23 @@ window.SUMI = window.SUMI || {};
     startRoad(road) { setMode({ mode: 'road', road: road || 1 }); }, startErase() { setMode({ mode: 'erase' }); },
     rotateGhost() {                     // turn it before it is built
       if (!ghost || !Art.turns(ghost.type)) return;
-      ghost.flip = ghost.flip ? 0 : 1;
+      ghost.flip = DATA.BUILDINGS[ghost.type].gate ? (ghost.flip ? 0 : 1) : ((+ghost.flip || 0) + 1) % 4;
       if (DATA.BUILDINGS[ghost.type].gate) { const d = size(ghost); ghost.x = clamp(ghost.x + (ghost.flip ? 1 : -1), 0, N - d.w); ghost.y = clamp(ghost.y + (ghost.flip ? -1 : 1), 0, N - d.h); }
       Snd.brush(); checkGhost();
     },
     confirmPlace() {
       if (!ghost) return;
       const type = ghost.type, moving = mode.mode === 'move';
-      const flip = ghost.flip ? 1 : 0, r = moving ? Sim.move(g, ghost.id, ghost.x, ghost.y, flip) : Sim.place(g, type, ghost.x, ghost.y, now(), flip);
+      const flip = +ghost.flip || 0, r = moving ? Sim.move(g, ghost.id, ghost.x, ghost.y, flip) : Sim.place(g, type, ghost.x, ghost.y, now(), flip);
       if (!r.ok) { fail(r); return r; }
-      Snd.place(); setMode({ mode: 'normal' }); refresh();
+      Snd.place();
+      // keep building the same thing until the player says Done; Genbei's lessons go one step at a time
+      const def = DATA.BUILDINGS[type], next = !moving && tour > 8 ? bestSpot(type, [r.b.x, r.b.y], flip) : null, more = next && Sim.canPlace(g, type, next[0], next[1], null, flip);
+      if (more && more.ok) {
+        ghost = { type, x: next[0], y: next[1], flip, done: true }; checkGhost();
+        const [sx, sy] = toScreen(...centre(ghost)); if (sx < 60 || sx > W - 60 || sy < 130 || sy > H - 170) lookAt(...centre(ghost));
+      } else { setMode({ mode: 'normal' }); if (more && def.max !== 1 && !def.gift) UI.toast(more.why); }
+      refresh();
       if (!moving && DATA.BUILDINGS[type].needsRoad && !nearRoad(type, r.b.x, r.b.y, r.b.flip)) UI.toast('It needs a road beside it to open.');
       return r;
     },
@@ -626,6 +653,12 @@ window.SUMI = window.SUMI || {};
     },
     findVisitor() { if (guest && guest.path) lookAt(...guestSpot()); },
     replayIntro() { opening(9); },
+    /* the player's words to the maker, through the same form as the portfolio. The dialog says what goes along */
+    sendNote(kind, text, contact) {
+      const f = new FormData(); f.append('_subject', 'Sumi no Machi: ' + kind); f.append('game', 'Sumi no Machi'); f.append('kind', kind); f.append('message', text); if (contact) f.append('contact', contact);
+      f.append('version', DATA.VERSION); f.append('level', g.level); f.append('screen', W + ' x ' + H); f.append('browser', navigator.userAgent);
+      return fetch('https://formspree.io/f/xreepywr', { method: 'POST', body: f, headers: { Accept: 'application/json' } }).then(r => r.ok, () => false);
+    },
     toggleMute: () => Snd.toggleMute(),
     rotate(id) { const r = Sim.turn(g, id); r.ok ? Snd.brush() : fail(r); refresh(); return r; },
     hire(id) { const r = Sim.hire(g, id); r.ok ? Snd.quest() : fail(r); refresh(); return r; },
@@ -655,7 +688,6 @@ window.SUMI = window.SUMI || {};
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { return { ok: false, why: 'This browser does not allow saving.' }; }
       resetting = true; location.reload(); return { ok: true };
     },
-    toggleAscii() { ascii = !ascii; return ascii; },
     resetGame() { resetting = true; try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } location.reload(); },
     focusQuest(id) {
       const q = DATA.QUESTS.find(k => k.id === id); if (!q) return;
@@ -682,7 +714,7 @@ window.SUMI = window.SUMI || {};
         UI.levelUp(e.level, e.reward, un); Snd.level();
       } else if (e.type === 'quest' && e.state === 'complete') Snd.quest();
       else if (e.type === 'visit') { if (e.state === 'come' && !wash) { UI.toast('Someone is coming up the road.'); Snd.ready(); } }
-      else if (e.type === 'festival') { if (e.state === 'start') { UI.festival(DATA.FESTIVAL); Snd.quest(); } else UI.toast('The lanterns are out. Good night, and thank you.'); }
+      else if (e.type === 'festival') { const ev = (DATA.EVENTS || []).find(k => k.id === e.kind); if (e.state === 'start') { UI.festival(ev || DATA.FESTIVAL); Snd.quest(); } else UI.toast(ev ? ev.end : 'The lanterns are out. Good night, and thank you.'); }
       else if (e.type === 'trip') { UI.toast(e.person.name + ' is back from the road.'); Snd.ready(); }
       else if (e.type === 'done') Snd.done();
       else if (e.type === 'ready') Snd.ready();
@@ -717,7 +749,7 @@ window.SUMI = window.SUMI || {};
     const hit = pick(wx, wy);
     if (mode.mode === 'erase') {
       if (inGrid(x, y) && isRoad(x, y)) return;   // already handled on press
-      if (hit) { setMode({ mode: 'normal' }); select(hit.b); }
+      const b = inGrid(x, y) && Sim.at(g, x, y); if (b) UI.askRemove(b);   // by the ground it stands on, so nothing behind it is hit by mistake
       return;
     }
     if (hit) {
@@ -842,7 +874,7 @@ window.SUMI = window.SUMI || {};
         leave();
         if (!tour) return opening(1);
         UI.hold(false);
-        if (away > 60) UI.offline({ seconds: Math.round(away), ready: g.buildings.filter(b => b.state === 'ready').length });
+        if (away) UI.offline(away);
         if (tour < 9) SUMI.Intro.guide(tour, api);
       },
       fresh() { try { sessionStorage.setItem('sumi-begin', '1'); } catch (e) { /* storage blocked */ } api.resetGame(); },
@@ -850,6 +882,14 @@ window.SUMI = window.SUMI || {};
     });
   }
   api.toTitle = () => { save(); SUMI.Intro.stop(); title(0); };
+
+  /* back after a while: homes have kept earning (Sim.earnAway), and this is what waits on the roofs */
+  function backFrom(seconds) {
+    if (!(seconds > 60)) return null;
+    const got = Sim.earnAway(g, seconds * 1000), t = now(), wait = {}; let ready = 0;
+    for (const b of g.buildings) if (b.state === 'ready') { ready++; const o = Sim.buildingInfo(g, b, t).outNow || {}; for (const k in o) wait[k] = (wait[k] || 0) + o[k]; }
+    return { seconds: Math.round(seconds), earned: got ? got.coins : 0, ready, wait };
+  }
 
   /* ---------- run ---------- */
   let last = 0, uiAt = 0, saveAt = 0;
@@ -866,12 +906,17 @@ window.SUMI = window.SUMI || {};
     if (!film) draw(t);                   // the film covers everything
     if (Dev) Dev.frame(ts, performance.now() - work);
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  let hid = 0;                          // a phone keeps the page asleep in the background; that counts as being away too
+  document.addEventListener('visibilitychange', () => {
+    if (!g) return; if (document.hidden) { hid = now(); save(); return; }
+    const gone = hid ? (now() - hid) / 1000 : 0; hid = 0; if (gone <= 60 || wash || film) return;
+    Sim.tick(g, now()); const r = backFrom(gone); if (!titled) UI.offline(r); refresh();
+  });
   window.addEventListener('pagehide', save);
   window.addEventListener('resize', () => { resize(); draw(now()); });   // resizing clears a canvas, so repaint at once
 
   function start() {
-  const away = load();
+  const away = backFrom(load());
   resize();
   home();
   UI.init(document.getElementById('ui'), api);
