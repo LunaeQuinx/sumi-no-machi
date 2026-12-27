@@ -185,11 +185,14 @@ window.SUMI = window.SUMI || {};
   Art.arches = function (roads) {
     const R = DATA.RIVER, out = new Set(); if (!R) return out;
     for (let x = 0; x < DATA.GRID; x++) { let all = true; for (let y = R.y; y < R.y + R.h; y++) if (!roads[x + ',' + y]) all = false; if (all) out.add(x); }
+    // a path on the water beside a bridge lies low, so that bridge stays low too: otherwise the two would never meet
+    const low = x => { if (out.has(x)) return false; for (let y = R.y; y < R.y + R.h; y++) if (roads[x + ',' + y]) return true; return false; };
+    for (let again = true; again;) { again = false; for (const x of [...out]) if (low(x - 1) || low(x + 1)) { out.delete(x); again = true; } }
     return out;
   };
-  const LAND = 0.35;                                     // how far the ends rest on the banks
+  const LAND = 0.5;                                     // how far the ends rest on the banks
   /* height of the deck in world px; b is a tile-corner coordinate across the river */
-  Art.archAt = b => { const R = DATA.RIVER, s = (b - R.y + LAND) / (R.h + 2 * LAND); return s <= 0 || s >= 1 ? 0 : 36 * (1 - Math.pow(Math.abs(2 * s - 1), 2.8)); };
+  Art.archAt = b => { const R = DATA.RIVER, s = (b - R.y + LAND) / (R.h + 2 * LAND); return s <= 0 || s >= 1 ? 0 : 20 * Math.sin(Math.PI * s); };   // never steeper than the view, or the far end would fold behind itself and look cut off
   /* one tile of an arched bridge: part 0 = posts, deck and far rail, part 1 = the near rail, which goes in front of whoever is walking */
   const decked = new Map();
   Art.drawBridge = function (c, x, y, part, joined) {     // kept as pictures, since the planks are many small strokes
@@ -198,7 +201,7 @@ window.SUMI = window.SUMI || {};
     c.drawImage(cv, o[0] - X, o[1] - Y, X * 2, 132);
   };
   function bridgePart(c, x, y, part, joined) {
-    const R = DATA.RIVER, b0 = y === R.y ? y - LAND : y, b1 = y === R.y + R.h - 1 ? y + 1 + LAND : y + 1, E0 = 0.07, E1 = 0.93;
+    const R = DATA.RIVER, b0 = y === R.y ? y - LAND : y, b1 = y === R.y + R.h - 1 ? y + 1 + LAND : y + 1, E0 = joined[0] ? 0 : 0.07, E1 = joined[1] ? 1 : 0.93;   // side by side they make one wide bridge
     const q = (u, b, z) => { const p = at(x + u, b); return [p[0], p[1] - Art.archAt(b) - (z || 0)]; };
     const rail = u => {
       const m = 6; for (const [col, lw] of [['rgba(30,20,16,.95)', 3.4], ['#a83f2b', 1.9]]) {
@@ -212,32 +215,54 @@ window.SUMI = window.SUMI || {};
     if (part) { if (!joined[1]) rail(E1); c.restore(); return; }
     // no posts in the middle: that is the channel for the boat
     const mid = y + 1 === R.y + R.h / 2;
-    if (y < R.y + R.h - 1 && !mid) for (const u of [0.16, 0.84]) { const f = at(x + u, y + 1), h = q(u, y + 1, -2); for (const [col, lw] of [['rgba(28,20,16,.95)', 5.4], ['#6a4a36', 3.2]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(...f); c.lineTo(...h); c.stroke(); } c.strokeStyle = 'rgba(250,248,238,.6)'; c.lineWidth = 1; c.beginPath(); c.ellipse(f[0], f[1], 5.5, 2.2, 0, 0, 7); c.stroke(); }
-    if (y < R.y + R.h - 1 && !mid) { c.strokeStyle = 'rgba(40,28,22,.95)'; c.lineWidth = 3; c.beginPath(); c.moveTo(...q(0.16, y + 1, -9)); c.lineTo(...q(0.84, y + 1, -9)); c.stroke(); }
+    if (y < R.y + R.h - 1 && !mid) for (const u of [0.16, 0.84]) { if (joined[u < 0.5 ? 0 : 1]) continue; const f = at(x + u, y + 1), h = q(u, y + 1, -2); for (const [col, lw] of [['rgba(28,20,16,.95)', 5.4], ['#6a4a36', 3.2]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(...f); c.lineTo(...h); c.stroke(); } c.strokeStyle = 'rgba(250,248,238,.6)'; c.lineWidth = 1; c.beginPath(); c.ellipse(f[0], f[1], 5.5, 2.2, 0, 0, 7); c.stroke(); }
+    if (y < R.y + R.h - 1 && !mid) { c.strokeStyle = 'rgba(40,28,22,.95)'; c.lineWidth = 3; c.beginPath(); c.moveTo(...q(joined[0] ? 0 : 0.16, y + 1, -9)); c.lineTo(...q(joined[1] ? 1 : 0.84, y + 1, -9)); c.stroke(); }
     if (!joined[0]) rail(E0);
     const n = Math.round((b1 - b0) * 7);
     c.strokeStyle = 'rgba(38,28,22,.72)'; c.lineWidth = 0.8;
     for (let i = 0; i < n; i++) { const a = b0 + (b1 - b0) * i / n, b = b0 + (b1 - b0) * (i + 1) / n, tone = Math.floor(hs(x * 7 + i, y * 5) * 34); c.fillStyle = `rgb(${142 + tone},${106 + tone},${72 + Math.floor(tone * 0.7)})`; c.beginPath(); outline(c, [q(E0, a), q(E1, a), q(E1, b), q(E0, b)]); c.fill(); c.stroke(); }
+    if (joined[1]) { c.restore(); return; }
     c.fillStyle = '#7c3526'; c.strokeStyle = 'rgba(30,20,16,.92)'; c.lineWidth = 1; const side = []; for (let i = 0; i <= 6; i++) side.push(q(E1, b0 + (b1 - b0) * i / 6, 0)); for (let i = 6; i >= 0; i--) side.push(q(E1, b0 + (b1 - b0) * i / 6, -5)); c.beginPath(); outline(c, side); c.fill(); c.stroke();
     c.restore();
   }
+  /* The shape of one road tile. l r t b: the edges of its middle; a0 a1 b0 b1: how far it reaches, up to a joined neighbour.
+     open: the corners between two arms with ground showing. parts: what to paint, [a0, b0, a1, b1, along x, role] */
+  function shape(has, x, y, E) {
+    const w = has(x - 1, y), e = has(x + 1, y), n = has(x, y - 1), s = has(x, y + 1), l = x + E, r = x + 1 - E, t = y + E, b = y + 1 - E, a0 = w ? x : l, a1 = e ? x + 1 : r, b0 = n ? y : t, b1 = s ? y + 1 : b;
+    const corners = [[w && n, -1, -1], [e && n, 1, -1], [w && s, -1, 1], [e && s, 1, 1]].filter(q => q[0]), open = corners.filter(q => !has(x + q[1], y + q[2])), parts = [];
+    if (!open.length) parts.push([a0, b0, a1, b1, (w || e) && !(n && s), 'whole']);        // a straight piece, an end, or part of a wide road
+    else {
+      parts.push([l, t, r, b, w && e, 'middle']); if (w) parts.push([x, t, l, b, true, 'arm']); if (e) parts.push([r, t, x + 1, b, true, 'arm']); if (n) parts.push([l, y, r, t, false, 'arm']); if (s) parts.push([l, b, r, y + 1, false, 'arm']);
+      for (const q of corners) if (!open.includes(q)) parts.push([q[1] < 0 ? x : r, q[2] < 0 ? y : b, q[1] < 0 ? l : x + 1, q[2] < 0 ? t : y + 1, true, 'corner']);
+    }
+    return { w, e, n, s, l, r, t, b, a0, a1, b0, b1, open, parts };
+  }
   /* roads that only go part of the way are a low jetty, painted with the ground */
   function bridges(c, roads) {
-    const high = Art.arches(roads), has = (x, y) => !!roads[x + ',' + y]; c.lineJoin = c.lineCap = 'round';
+    const high = Art.arches(roads), has = (x, y) => !!roads[x + ',' + y], R = DATA.RIVER; c.lineJoin = c.lineCap = 'round';
     for (const pass of [0, 1, 2]) for (const k in roads) {
-      const [x, y] = k.split(',').map(Number); if (!wetRow(y)) continue;
-      if (high.has(x)) { if (!pass) { c.fillStyle = 'rgba(24,34,42,.30)'; c.beginPath(); outline(c, [at(x + 0.10, y), at(x + 0.94, y), at(x + 0.94, y + 1), at(x + 0.10, y + 1)].map(p => [p[0] + 9, p[1] + 5])); c.fill(); } continue; }
-      const n = has(x, y - 1), s = has(x, y + 1), w = has(x - 1, y), e = has(x + 1, y), across = (w || e) && !(n || s), q = across ? (u, v) => at(x + u, y + v) : (u, v) => at(x + v, y + u);
-      const u0 = !across && n && !wetRow(y - 1) ? -0.30 : 0, u1 = !across && s && !wetRow(y + 1) ? 1.30 : 1, up = (p, z) => [p[0], p[1] - z];
-      if (pass === 0) { c.fillStyle = 'rgba(24,34,42,.34)'; c.beginPath(); outline(c, [q(u0, 0.10), q(u1, 0.10), q(u1, 0.94), q(u0, 0.94)].map(p => [p[0] + 5, p[1] + 7])); c.fill(); continue; }
+      const [x, y] = k.split(',').map(Number); if (!roads[k] || !wetRow(y)) continue;
+      if (high.has(x)) { if (!pass) { c.fillStyle = 'rgba(24,34,42,.30)'; c.beginPath(); outline(c, [at(x + (high.has(x - 1) ? 0 : 0.10), y), at(x + (high.has(x + 1) ? 1 : 0.94), y), at(x + (high.has(x + 1) ? 1 : 0.94), y + 1), at(x + (high.has(x - 1) ? 0 : 0.10), y + 1)].map(p => [p[0] + 9, p[1] + 5])); c.fill(); } continue; }
+      const q = shape(has, x, y, 0.08), up = q.n && y === R.y ? 0.30 : 0, down = q.s && y === R.y + R.h - 1 ? 0.30 : 0;   // where it meets a road, it rests on the bank
+      const parts = q.parts.map(p => p.slice()); if (up) parts.push([q.l, y - up, q.r, y, false, 'bank']); if (down) parts.push([q.l, y + 1, q.r, y + 1 + down, false, 'bank']);
+      if (pass === 0) { c.fillStyle = 'rgba(24,34,42,.34)'; for (const p of parts) { c.beginPath(); outline(c, [at(p[0], p[1]), at(p[2], p[1]), at(p[2], p[3]), at(p[0], p[3])].map(o => [o[0] + 5, o[1] + 7])); c.fill(); } continue; }
       if (pass === 1) {
-        const m = Math.round((u1 - u0) * 7); c.strokeStyle = 'rgba(38,28,22,.70)'; c.lineWidth = 0.8;
-        for (let i = 0; i < m; i++) { const a = u0 + (u1 - u0) * i / m, b = u0 + (u1 - u0) * (i + 1) / m, tone = Math.floor(hs(x * 7 + i, y * 5) * 34); c.fillStyle = `rgb(${138 + tone},${103 + tone},${70 + Math.floor(tone * 0.7)})`; c.beginPath(); outline(c, [q(a + 0.008, 0.08), q(b - 0.008, 0.08), q(b - 0.008, 0.92), q(a + 0.008, 0.92)]); c.fill(); c.stroke(); }
+        c.strokeStyle = 'rgba(38,28,22,.70)'; c.lineWidth = 0.8;
+        parts.forEach((p, z) => {
+          const len = p[4] ? p[2] - p[0] : p[3] - p[1], m = Math.max(1, Math.round(len * 7));
+          for (let i = 0; i < m; i++) { const u = i / m, v = (i + 1) / m, tone = Math.floor(hs(x * 7 + i + z * 11, y * 5) * 34); c.fillStyle = `rgb(${138 + tone},${103 + tone},${70 + Math.floor(tone * 0.7)})`; const o = p[4] ? [p[0] + len * u, p[1], p[0] + len * v, p[3]] : [p[0], p[1] + len * u, p[2], p[1] + len * v]; c.beginPath(); outline(c, [at(o[0], o[1]), at(o[2], o[1]), at(o[2], o[3]), at(o[0], o[3])]); c.fill(); c.stroke(); }
+        });
         continue;
       }
-      for (const v of [0.09, 0.91]) {
-        if (across ? has(x, y + (v < 0.5 ? -1 : 1)) : has(x + (v < 0.5 ? -1 : 1), y) && wetRow(y)) continue;
-        for (const [col, lw] of [['rgba(30,20,16,.92)', 3.2], ['#a13f2c', 1.7]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (const z of [9, 5]) { c.moveTo(...up(q(u0, v), z)); c.lineTo(...up(q(u1, v), z)); } for (const u of [u0 + 0.02, 0.5, u1 - 0.02]) { c.moveTo(...q(u, v)); c.lineTo(...up(q(u, v), 11)); } c.stroke(); }
+      // a rail along every side with water beside it; the end of a jetty stays open
+      const lines = [], acrossOnly = (q.w || q.e) && !q.n && !q.s, downOnly = !q.w && !q.e;
+      if (!q.n && !downOnly) lines.push([q.a0, q.t, q.a1, q.t]); if (!q.s && !downOnly) lines.push([q.a0, q.b, q.a1, q.b]);
+      if (!q.w && !acrossOnly) lines.push([q.l, q.b0 - up, q.l, q.b1 + down]); if (!q.e && !acrossOnly) lines.push([q.r, q.b0 - up, q.r, q.b1 + down]);
+      for (const o of q.open) { const a = o[1] < 0 ? q.l : q.r, b = o[2] < 0 ? q.t : q.b, a9 = o[1] < 0 ? x : x + 1, b9 = o[2] < 0 ? y - up : y + 1 + down; lines.push([a, b, a9, b], [a, b, a, b9]); }
+      lines.sort((p, o) => p[0] + p[1] + p[2] + p[3] - o[0] - o[1] - o[2] - o[3]);
+      for (const p of lines) for (const [col, lw] of [['rgba(30,20,16,.92)', 3.2], ['#a13f2c', 1.7]]) {
+        const A = at(p[0], p[1]), Z = at(p[2], p[3]), long = Math.abs(p[2] - p[0]) + Math.abs(p[3] - p[1]); c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (const z of [9, 5]) { c.moveTo(A[0], A[1] - z); c.lineTo(Z[0], Z[1] - z); }
+        for (const u of long > 0.4 ? [0, 0.5, 1] : [0]) { const o = [A[0] + (Z[0] - A[0]) * u, A[1] + (Z[1] - A[1]) * u]; c.moveTo(o[0], o[1]); c.lineTo(o[0], o[1] - 11); } c.stroke();
       }
     }
   }
@@ -268,20 +293,17 @@ window.SUMI = window.SUMI || {};
     c.lineJoin = 'round';
     for (const pass of [0, 1]) for (const k in roads) {
       const kind = roads[k]; if (kind !== 2 && kind !== 3) continue;
-      const [x, y] = k.split(',').map(Number); if (wetRow(y)) continue; const has = (i, j) => !!roads[i + ',' + j], w = has(x - 1, y), e = has(x + 1, y), n = has(x, y - 1), s = has(x, y + 1);
-      const E = kind === 3 ? 0.10 : 0.13, l = x + E, r = x + 1 - E, t = y + E, b = y + 1 - E, a0 = w ? x : l, a1 = e ? x + 1 : r, b0 = n ? y : t, b1 = s ? y + 1 : b, turn = (w || e) && (n || s), seed = x * 37 + y;
+      const [x, y] = k.split(',').map(Number); if (wetRow(y)) continue; const q = shape((i, j) => !!roads[i + ',' + j], x, y, kind === 3 ? 0.10 : 0.13), seed = x * 37 + y;
       if (!pass) {                                                                          // the shadow the timber throws on the ground
-        if (kind !== 3) continue; c.fillStyle = 'rgba(40,32,24,.34)'; for (const q of [[a0, t, a1, b], [l, b0, r, b1]]) { c.beginPath(); outline(c, [at(q[0], q[1]), at(q[2], q[1]), at(q[2], q[3]), at(q[0], q[3])].map(p => [p[0] + 2, p[1] + 3])); c.fill(); } continue;
+        if (kind !== 3) continue; c.fillStyle = 'rgba(40,32,24,.34)'; c.beginPath(); for (const p of q.parts) outline(c, [at(p[0], p[1]), at(p[2], p[1]), at(p[2], p[3]), at(p[0], p[3])].map(o => [o[0] + 2, o[1] + 3])); c.fill(); continue;
       }
       c.strokeStyle = 'rgba(40,34,30,.62)'; c.lineWidth = 0.8;
-      if (kind === 2) {
-        if (!turn) { flags(a0, b0, a1, b1, 3, 3, seed); continue; }
-        flags(l, t, r, b, 3, 3, seed); if (w) flags(x, t, l, b, 1, 3, seed + 1); if (e) flags(r, t, x + 1, b, 1, 3, seed + 2); if (n) flags(l, y, r, t, 3, 1, seed + 3); if (s) flags(l, b, r, y + 1, 3, 1, seed + 4);
-      } else if (!turn) { const X = w || e; planks(a0, b0, a1, b1, X, Math.round((X ? a1 - a0 : b1 - b0) * 7), seed); }
-      else {
-        planks(l, t, r, b, w && e, 5, seed); if (w) planks(x, t, l, b, true, 1, seed + 1); if (e) planks(r, t, x + 1, b, true, 1, seed + 2); if (n) planks(l, y, r, t, false, 1, seed + 3); if (s) planks(l, b, r, y + 1, false, 1, seed + 4);
-        c.strokeStyle = 'rgba(38,28,20,.8)'; c.lineWidth = 1.3; c.beginPath(); outline(c, [at(l, t), at(r, t), at(r, b), at(l, b)]); c.stroke();   // the frame the arms rest on
-      }
+      q.parts.forEach((p, z) => {
+        const arm = p[5] === 'arm', dot = p[5] === 'corner';
+        if (kind === 2) flags(p[0], p[1], p[2], p[3], dot || (arm && p[4]) ? 1 : 3, dot || (arm && !p[4]) ? 1 : 3, seed + z);
+        else planks(p[0], p[1], p[2], p[3], p[4], Math.max(1, Math.round((p[4] ? p[2] - p[0] : p[3] - p[1]) * 7)), seed + z);
+      });
+      if (kind === 3 && q.open.length) { c.strokeStyle = 'rgba(38,28,20,.8)'; c.lineWidth = 1.3; c.beginPath(); outline(c, [at(q.l, q.t), at(q.r, q.t), at(q.r, q.b), at(q.l, q.b)]); c.stroke(); }   // the frame the arms rest on
     }
   }
 
