@@ -729,7 +729,7 @@
     { v: '1.2', date: '27 December 2026', title: 'Weather over the town', items: [
       'Weather: soft rain, morning mist, windy days and quiet snow. It never harms the town, and each one helps a little.',
       'Genbei has something to say when the first rain falls.',
-      'Buildings are now painted in from the ground up while a carpenter works on them. Upgrades too.',
+      'Watch your buildings go up: stones first, then the timber frame, then walls and roof, with a crew that hammers, saws and carries. Upgrades too.',
       'This page. You find it under Menu, What’s new.'] },
     { v: '1.1', date: '27 December 2026', title: 'A smoother town', items: [
       'Homes keep earning for up to 8 hours while the game is closed.',

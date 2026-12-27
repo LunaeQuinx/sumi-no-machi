@@ -280,6 +280,7 @@ window.SUMI = window.SUMI || {};
   const airView = box => ({ iso, river: DATA.RIVER, grid: N, box, mine: (x, y) => g.plots.includes(Math.floor(y / DATA.PLOT) * PLOTS + Math.floor(x / DATA.PLOT)) });
   const SWAY = { pine: 0.6, sakura: 1, maple: 1, bamboo: 1.7, koinobori: 1.6, wisteria: 0.5 };
   const fresh = new Map();              // buildings finished a moment ago, for the puff of dust
+  let knocks = false;                   // somebody in view is building
   let titled = null;                    // the title screen is up: null, or the camera to drift round { x, y }
   function nightNow(t) {
     if (wash) return { night: 0, dusk: 0, fest: 0 };
@@ -429,7 +430,7 @@ window.SUMI = window.SUMI || {};
         if (selected === b.id) diamond(b.x, b.y, d.w, d.h, 'rgba(176,58,46,.16)', '#b03a2e');
         ctx.globalAlpha = (mode.mode === 'move' && ghost && ghost.id === b.id) ? 0.25 : mode.mode === 'erase' ? 0.34 : editing ? 0.72 : 1;   // see-through while erasing, to reach what stands behind
         const f = fresh.get(b.id), u = f ? (t - f) / 900 : 1; if (f && u >= 1) fresh.delete(b.id);
-        if (works) SUMI.Works.draw(ctx, { x: wx, y: wy, w: d.w, h: d.h, was: b.state === 'upgrading' ? spriteOf(b) : null, will: sp, top: wy - sp.ay + maskOf(sp).top * sp.h, p: clamp((t - b.t0) / Math.max(1, b.t1 - b.t0), 0, 1), s: reduced ? null : t / 1000 % 1e5, id: b.id });
+        if (works) { const spot = Art.site(d.w, d.h, bucket()); if (cam.z > 0.7 && !wash && !titled) knocks = true; SUMI.Works.draw(ctx, { shore: !!DATA.BUILDINGS[b.type].shore, x: wx, y: wy, w: d.w, h: d.h, was: b.state === 'upgrading' ? spriteOf(b) : null, will: sp, top: wy - sp.ay + maskOf(sp).top * sp.h, site: spot, siteTop: wy - spot.ay + maskOf(spot).top * spot.h, p: clamp((t - b.t0) / Math.max(1, b.t1 - b.t0), 0, 1), s: reduced ? null : t / 1000 % 1e5, id: b.id }); }
         else {
           const lean = sky && sky.id === 'wind' && sky.s !== null && SWAY[b.type] ? SWAY[b.type] * sky.k * (0.022 + 0.026 * Math.sin(sky.s * 2.1 + b.x * 0.7 + b.y * 0.4)) : 0, hop = u < 1 && !reduced ? Math.sin(u * Math.PI) * 0.05 * (1 - u) : 0, foot = wy + (d.w + d.h - 1) * HH / 2 + 4;
           if (lean || hop) { ctx.save(); ctx.translate(wx, foot); ctx.transform(1 - hop, 0, -lean, 1 + hop * 1.6, 0, 0); ctx.translate(-wx, -foot); }
@@ -443,6 +444,7 @@ window.SUMI = window.SUMI || {};
     });
 
     if (sky) { SUMI.Weather.river(ctx, sky.id, sky.k, sky.s, view); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); SUMI.Weather.air(ctx, sky.id, sky.k, sky.s, W, H); }
+    if (knocks) Snd.knock(); knocks = false;
     Snd.weather(sky && !document.hidden ? sky.id : '');
     drawLight(n);
     if (n.fest > 0.01) { worldTransform(); for (const p of strings) if (p.b) Art.garlandGlow(ctx, p.a, p.b, n.fest); Art.skyLanterns(ctx, x0, y0, x1, y1, reduced ? 9 : t / 1000 % 1e5, n.fest); }

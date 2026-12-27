@@ -63,6 +63,11 @@ window.SUMI = window.SUMI || {};
     brush() { if (ok('brush', 0.09)) swish(); },
     place() { if (ok('place', 0.1)) { drum(0.45); swish(); } },
     collect() { if (ok('collect', 0.05)) { const k = Math.floor(Math.random() * 4); pluck(5 + k, 0, 0.17); pluck(7 + k, 0.07, 0.13); } },
+    /* a mallet on wood, now and then two or three in a row */
+    knock() {
+      if (!ok('knock', 1.1 + Math.random() * 1.6)) return; const n = 1 + Math.floor(Math.random() * 3), f = 380 + Math.random() * 160;
+      for (let i = 0; i < n; i++) { const t = ac.currentTime + i * 0.31, o = ac.createOscillator(), v = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.03); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.09, t + 0.004); v.gain.exponentialRampToValueAtTime(0.0008, t + 0.09); o.connect(v); v.connect(master); o.start(t); o.stop(t + 0.1); }
+    },
     ready() { if (ok('ready', 2.5)) pluck(3, 0, 0.07); },
     done() { if (ok('done', 0.4)) { drum(0.3); pluck(4, 0.05, 0.16); } },
     quest() { if (ok('quest', 0.3)) [2, 5, 7].forEach((d, i) => pluck(d, i * 0.12, 0.18)); },
