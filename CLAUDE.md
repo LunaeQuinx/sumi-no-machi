@@ -22,3 +22,8 @@ $g = 'C:\Users\lunaequin\AppData\Local\Programs\Python\Python313\Scripts\graphif
 - **It misses calls between files made through `SUMI.*` or an alias** (for example `Art.drawPerson` called in `js/main.js`). Before changing a function, also Grep for its name.
 - `js/ink-sprites.js`, `js/ink-backs.js` and `js/genbei.js` (generated pictures) are left out on purpose. `tools/models.js` shows no functions.
 - `graphify-out/` is generated and not committed.
+
+## Version and patch notes
+
+Every change a player can notice gets a new entry at the top of `NEWS` in `js/data.js`, in plain words. The game's version is that entry's number:
+small fixes raise the last number (1.2 to 1.2.1), new things raise the middle one (1.2 to 1.3). Changes made before a version is pushed can join its entry.

@@ -348,6 +348,22 @@
       eq(S.buildingInfo(g, b, T).outNow[e.good], Math.ceil(REAL.BUILDINGS[type].levels[0].out[e.good] * (100 + e.pct) / 100));
     });
   });
+  test('real data: weather helps, does no harm, keeps out of festivals and is kept in the save', function () {
+    SUMI.DATA = REAL; var W = REAL.WEATHER, g = S.create(null, T), t = T, n = {}, first = '', shown = 0, i, before; g.level = 12; g.xp = REAL.LEVEL_XP[11]; g.coins = 1e6; g.goods.wood = 999; g.plots.push(19); ok(S.place(g, 'dock', 6, 24, T).ok, 'dock');
+    before = JSON.stringify(g.buildings.map(function (b) { return [b.id, b.type, b.x, b.y]; }));
+    for (i = 0; i < 12 * 3600; i++) { t += s; S.tick(g, t); S.drain(g).forEach(function (e) { if (e.type === 'sky' && e.state === 'start') { first = first || e.kind; n[e.kind] = (n[e.kind] || 0) + 1; } }); if (S.sky(g)) { shown++; ok(!g.fest, 'not in a festival'); } }
+    eq(first, 'rain'); W.kinds.forEach(function (k) { ok(n[k.id] > 1, k.id + ' ' + n[k.id]); }); ok(shown < 12 * 3600 * 0.35, 'mostly clear ' + shown); eq(JSON.stringify(g.buildings.map(function (b) { return [b.id, b.type, b.x, b.y]; })), before);
+    W.kinds.forEach(function (k) {
+      var h = S.create(null, T), c; h.sky = { kind: k.id, t0: T, t1: T + W.lastSec * s }; eq(S.sky(S.create(JSON.parse(snap(h)), T)).id, k.id);
+      (k.goods || []).forEach(function (good) { var type = Object.keys(REAL.BUILDINGS).filter(function (q) { var o = REAL.BUILDINGS[q].levels[0].out; return o && o[good]; })[0], b = { id: 9000, type: type, x: 1, y: 1, lvl: 1, state: 'busy', t0: T, t1: T + 90 * s, held: 1 }; h.buildings = [b]; h.now = T; S.tick(h, T + 59 * s); eq(b.state, 'busy', good); S.tick(h, T + 60 * s); eq(b.state, 'ready', good + ' half as fast again'); });
+      if (k.homes) { c = h.buildings[0]; eq(S.buildingInfo(h, c, T).outNow.coins, Math.round(REAL.BUILDINGS[c.type].levels[c.lvl - 1].out.coins * (100 + k.pct + S.buildingInfo(h, c, T).charmPct) / 100)); }
+    });
+    g = S.create(JSON.parse(snap(g)), t); g.sky = null; g.fest = null; g.skyAt = t + 5 * s; g.festAt = t + 9e9; S.tick(g, t + 3600 * s); ok(!S.sky(g), 'no weather the moment you come back'); var old = JSON.parse(snap(S.create(null, T))); ['sky', 'skyAt', 'skies', 'lastSky', 'told'].forEach(function (k) { delete old[k]; }); eq(S.create(old, T).sky, null);
+    [{ kind: 'x', t1: T }, 7, { kind: 'rain', t1: 'x' }].forEach(function (bad) { old.sky = bad; eq(S.create(old, T).sky, null); });
+  });
+  test('the version is the newest patch note, and they go down in order', function () {
+    var N = REAL.NEWS, num = function (v) { return v.split('.').reduce(function (a, p, i) { return a + p * [1e6, 1e3, 1][i]; }, 0); }; eq(REAL.VERSION, N[0].v); N.forEach(function (n, i) { ok(/^\d+\.\d+(\.\d+)?$/.test(n.v) && n.date && n.title && n.items.length, n.v); if (i) ok(num(n.v) < num(N[i - 1].v), n.v); });
+  });
   test('real data: the reach shown is the money really earned', function () {
       SUMI.DATA = REAL; var g = S.create(null, T); g.level = 30; g.xp = REAL.LEVEL_XP[29]; g.coins = 1e8; g.ink = 1e4; for (var k in g.goods) g.goods[k] = 1e5; for (var p = 0; p < 36; p++) if (g.plots.indexOf(p) < 0) g.plots.push(p);
       [['sakura', 8, 8], ['garden', 4, 9], ['pagoda', 12, 14], ['machiya', 6, 13], ['rowhouse', 14, 20], ['pine', 7, 11], ['castle', 18, 8]].forEach(function (q) { S.place(g, q[0], q[1], q[2], T); }); S.tick(g, T + 1e7); var n = 0;

@@ -450,3 +450,11 @@
   .sumi-ui .sm-side{flex-direction:row}
   .sumi-ui .sm-good{min-height:30px}
 }
+.sumi-ui .sm-fest.sm-sky{background:#3d5166}
+.sumi-ui .sm-fest.sm-sky .sm-kanji{color:#3d5166}
+.sumi-ui .sm-news{padding:8px 0;border-top:1px solid var(--line)}
+.sumi-ui .sm-news h3{margin:0}
+.sumi-ui .sm-news ul{margin:6px 0 4px;padding-left:18px}
+.sumi-ui .sm-news li{padding:2px 0;font-size:14px;list-style:disc}
+.sumi-ui .sm-unread b{margin-left:8px;padding:1px 7px;border-radius:3px;background:var(--red);color:#fff8ea;font-size:12px}
+.sumi-ui.sm-remark .sm-fest{display:none}

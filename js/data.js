@@ -713,7 +713,40 @@
   /* what homes earn with the game closed: for this many hours at most, at this share of their usual pace */
   var OFFLINE = { hours: 8, share: 0.25 };
 
-  var VERSION = '1.1';                   // shown in the menu and sent with feedback; raise it with every release
+  /* Weather: always kind, never does harm, and never during a festival or an event. goods: workshops making it work pct percent
+     faster; fish: better fish bite; homes: they pay pct percent more. The very first one is always rain, because Genbei has
+     something to say about it (js/intro.js). */
+  var WEATHER = { unlock: 3, firstSec: 240, gapSec: [420, 780], lastSec: 210, kinds: [
+    { id: 'rain', name: 'Soft rain', kanji: '雨', goods: ['rice', 'tea'], pct: 50, gives: 'rice and tea grow faster', start: 'A soft rain begins.' },
+    { id: 'mist', name: 'Morning mist', kanji: '霧', fish: 1, gives: 'better fish bite', start: 'Mist rises from the river.' },
+    { id: 'wind', name: 'Windy day', kanji: '風', goods: ['wood'], pct: 50, gives: 'woodyards work faster', start: 'The wind picks up.' },
+    { id: 'snow', name: 'Quiet snow', kanji: '雪', homes: 1, pct: 25, gives: 'homes pay 25% more', start: 'It is snowing.' }
+  ] };
+
+  /* Patch notes, newest first. The game's version IS the first one here, so every change players can notice gets an entry:
+     small fixes raise the last number (1.2 to 1.2.1), new things raise the middle one (1.2 to 1.3). */
+  var NEWS = [
+    { v: '1.2', date: '27 December 2026', title: 'Weather over the town', items: [
+      'Weather: soft rain, morning mist, windy days and quiet snow. It never harms the town, and each one helps a little.',
+      'Genbei has something to say when the first rain falls.',
+      'Buildings are now painted in from the ground up while a carpenter works on them. Upgrades too.',
+      'This page. You find it under Menu, What’s new.'] },
+    { v: '1.1', date: '27 December 2026', title: 'A smoother town', items: [
+      'Homes keep earning for up to 8 hours while the game is closed.',
+      'Five new events: Rice Harvest, Cedar Days, First Tea, Weavers’ Fair and Carp Day.',
+      'Buildings turn all four ways.',
+      'Building and erasing stay on until you press Done, and erasing makes the town see-through.',
+      'Many more trees, lanterns and gardens can be placed.',
+      'Send feedback or report a bug from the Menu.',
+      'Fixed: bridges, wooden walkways, wide roads and the red gate now join up properly.',
+      'Fixed: the top bar and the building buttons fit on phones.'] },
+    { v: '1.0', date: '26 December 2026', title: 'The town returns', items: [
+      'The opening story of the flood and the last lamp.',
+      'A bigger map with a river, arched bridges and a boat.',
+      'Fishing with 30 kinds of fish, a fish pond, and trips to other villages.',
+      'Levels up to 30 and the Great Castle.'] }
+  ];
+  var VERSION = NEWS[0].v;               // shown in the menu and on the title, and sent with feedback
 
   window.SUMI.DATA = {
     GRID: 36,
@@ -745,6 +778,8 @@
     VISITS: VISITS,
     FESTIVAL: FESTIVAL,
     VERSION: VERSION,
+    NEWS: NEWS,
+    WEATHER: WEATHER,
     EVENTS: EVENTS,
     OFFLINE: OFFLINE,
     RIVER: { y: 24, h: 4 },             // crosses the whole map just past the edge of the first one, so no older town stands in it

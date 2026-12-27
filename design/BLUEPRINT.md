@@ -177,3 +177,11 @@ These replace the older numbers above.
 - **Top bar.** Under 1000 px wide the goods fold into a list. `--under` is the measured bottom of the bar; hang things from it.
 - **Feedback.** `api.sendNote` posts to Formspree. It is the only thing the game sends anywhere, only when Send is pressed, and the dialog lists what goes along. Tests must replace `fetch`.
 - `DATA.VERSION` goes up with every release. The ASCII view is gone.
+
+## Version 1.2 (weather, building work, patch notes)
+
+- **Weather.** `DATA.WEATHER`; state `g.sky {kind, t0, t1}`, `g.skyAt`, `g.skies`, `g.lastSky`. `Sim.sky(g)` gives the one overhead or null. It must never harm the town: no storms, no floods, nothing broken. Never during a festival or an event, never the moment somebody comes back. The first is always rain. `hurry()` moves the timers of the workshops it suits; snow adds to what homes pay; mist gives a second roll for fish.
+- `js/weather.js` only draws: `ground` under the buildings, `cap` (snow) per building, `river` and `air` above. Menu, Show weather hides the pictures and sound; the bonus stays. Key `sumi-weather`. With reduced motion only the colours change.
+- **Genbei's words** at the first rain (`Intro.rain`), once per town (`g.told`), only after the lessons and with no dialog open.
+- **Building work** (`js/works.js`): the finished picture is brushed in from the ground up behind poles, over a pale sketch (new) or over the old picture (upgrade). It follows `b.t0`/`b.t1`; nothing is saved.
+- **Patch notes** are `DATA.NEWS`; `DATA.VERSION` is its first entry. Key `sumi-news` remembers the last version read.

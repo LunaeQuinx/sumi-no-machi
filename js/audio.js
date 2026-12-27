@@ -2,7 +2,7 @@
 window.SUMI = window.SUMI || {};
 (function () {
   "use strict";
-  let ac = null, master = null, amb = null, wind = null, windLp = null, muted = false, lastNight = -1;
+  let ac = null, master = null, amb = null, wind = null, windLp = null, muted = false, lastNight = -1, air = null, airKind = '';
   const last = {};
   try { muted = localStorage.getItem('sumi-muted') === '1'; } catch (e) { /* storage blocked */ }
   const vol = { sfx: 1, amb: 1 };   // two sliders in the Menu, 0..1
@@ -80,6 +80,12 @@ window.SUMI = window.SUMI || {};
       const loop = (type, hz, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = hiss(4); s.loop = true; f.type = type; f.frequency.value = hz; f.Q.value = q; v.gain.value = 0; s.connect(f); f.connect(v); v.connect(amb); s.start(); return { s, f, v }; };
       const fall = loop('highpass', 1500, 0.4), roar = loop('lowpass', 260, 0.8), wash = loop('bandpass', 620, 0.6), all = [fall, roar, wash], to = (p, x) => p.setTargetAtTime(Math.max(0, x), ac.currentTime, 0.25);
       return { set(r, f) { to(fall.v.gain, 1.5 * r); to(roar.v.gain, 1.7 * f); to(wash.v.gain, 0.55 * f); to(wash.f.frequency, 420 + 420 * f); }, drum(x) { if (!muted) drum(x); }, pluck(d, w, x) { if (!muted) pluck(d, w, x); }, stop() { for (const o of all) { to(o.v.gain, 0); o.s.stop(ac.currentTime + 2); } } };
+    },
+    /* soft weather: a quiet rain or a little more wind. Told again and again by the drawing loop, so it starts with the first touch */
+    weather(kind) {
+      if (!ac) return; const w = kind === 'rain' || kind === 'wind' ? kind : ''; if (w === airKind) return; airKind = w;
+      if (air) { const old = air; old.set(0, 0); old.stop(); air = null; }
+      if (w) { air = this.storm(); if (air) air.set(w === 'rain' ? 0.28 : 0, w === 'wind' ? 0.22 : 0); }
     },
     toggleMute() {
       init(); muted = !muted;

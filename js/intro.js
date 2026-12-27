@@ -28,6 +28,12 @@ window.SUMI = window.SUMI || {};
     7: ['smile', 'Shops turn goods like rice into coins. Upgrade a building from its card to make it give more.'],
     8: ['greet', 'Tap Helpers to give a free villager the collecting. Buy misty land to grow, and greet travellers with a “!”.']
   };
+  /* the first rain after the flood. The water that took the town is the water that helps it grow */
+  const RAIN = [
+    ['greet', 'Rain... The last time it fell on these roofs, the river took everything.'],
+    ['point', 'But listen. This one is soft. The paddies are drinking it.'],
+    ['smile', 'The water that took our town is helping it grow. Let it fall.']
+  ];
   let root = null, E = null, step = 0, api = null;
 
   const LAST = 8, DONE = 9;              // the save keeps the errand number; 9 means the lessons are over
@@ -69,7 +75,7 @@ window.SUMI = window.SUMI || {};
     root.classList.add('sm-telling'); root.append(all); E = all; show(); all.focus({ preventScroll: true });
   }
 
-  function drop() { if (E) E.remove(); E = null; step = 0; if (root) for (const k in ERRANDS) root.classList.remove('sm-errand-' + k); }
+  function drop() { if (E) E.remove(); if (root) root.classList.remove('sm-remark'); E = null; step = 0; if (root) for (const k in ERRANDS) root.classList.remove('sm-errand-' + k); }
   function finish() { drop(); if (api) api.tourAt(DONE); }
   let F = null, words = null, foot = null;
   function guide(n, a) {
@@ -77,6 +83,13 @@ window.SUMI = window.SUMI || {};
     drop(); api = a;
     F = figure(); words = el('p', 'sm-words'); words.setAttribute('aria-live', 'polite'); foot = el('div', 'sm-talkfoot');
     E = el('div', 'sm-guide', F.el, el('div', 'sm-talk', name(), words, foot)); root.append(E); go(n);
+  }
+  /* a few words in the corner while the town goes on */
+  function remark(lines, done) {
+    if (!root || E) return false; let i = 0; const f = figure(), say = el('p', 'sm-words'), row = el('div', 'sm-talkfoot'); say.setAttribute('aria-live', 'polite');
+    const all = el('div', 'sm-guide', f.el, el('div', 'sm-talk', name(), say, row)), end = () => { if (E === all) drop(); if (done) done(); };
+    const show = () => { const last = i === lines.length - 1; f.pose(lines[i][0]); say.textContent = '“' + lines[i][1] + '”'; row.replaceChildren(...(last ? [] : [button('sm-line', 'Skip', end)]), button('sm-red', last ? 'Let it fall' : 'Next', () => { if (last) end(); else { i++; show(); } })); };
+    root.append(all); root.classList.add('sm-remark'); E = all; show(); return true;
   }
   function go(n) {
     root.classList.remove('sm-errand-' + step); step = n; root.classList.add('sm-errand-' + n);
@@ -94,5 +107,5 @@ window.SUMI = window.SUMI || {};
     if (n !== step) go(n);
   }
 
-  SUMI.Intro = { init(r) { root = r; }, stop: () => drop(), story, guide, update, get step() { return step; }, get open() { return !!E; } };
+  SUMI.Intro = { init(r) { root = r; }, stop: () => drop(), story, guide, update, rain: done => remark(RAIN, done), get step() { return step; }, get open() { return !!E; } };
 })();

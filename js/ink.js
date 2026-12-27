@@ -328,7 +328,9 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- townspeople: a few strokes each, walking ---------- */
   const INK = 'rgba(24,20,18,.9)', ROBE = ['#59423f', '#6d655b', '#3c4654', '#7a4a3c', '#57544e'];
-  Art.drawPerson = function (c, wx, wy, phase, kind, dir) {
+  /* wet: it rains, so most people open an umbrella */
+  const BROLLY = ['#a9432f', '#4c6173', '', '#c08a3e', '#7f7460'];
+  Art.drawPerson = function (c, wx, wy, phase, kind, dir, wet) {
     kind = ((Math.round(kind) || 0) % 5 + 5) % 5; const step = (phase || 0) * 16, sw = Math.sin(step), bob = Math.abs(Math.cos(step)) * 0.5, k = kind === 3 ? 0.74 : 1.08;
     c.save(); c.translate(wx, wy); c.fillStyle = 'rgba(28,24,22,.26)'; c.beginPath(); c.ellipse(3.2, 0.3, 5, 1.7, 0, 0, 7); c.fill();
     c.scale(dir < 0 ? -k : k, k); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -339,9 +341,9 @@ window.SUMI = window.SUMI || {};
     c.fillStyle = kind === 0 || kind === 3 ? '#b0432f' : '#d9cfbb'; c.fillRect(-2.2, -9.2, 4.3, kind === 0 ? 1.9 : 1.2);
     c.fillStyle = '#e2cdb0'; c.beginPath(); c.ellipse(0.1, -15.3, 1.3, 1.6, 0, 0, 7); c.fill();
     c.fillStyle = kind === 4 ? 'rgba(150,143,132,.95)' : 'rgba(22,19,18,.95)'; c.beginPath(); c.ellipse(-0.2, -16, 1.5, 1.25, -0.2, 0, 7); c.fill();
-    if (kind === 0) {                                    // oiled-paper umbrella
+    if (kind === 0 || (wet && BROLLY[kind])) {           // oiled-paper umbrella
       c.strokeStyle = INK; c.lineWidth = 0.4; c.beginPath(); c.moveTo(1.6, -10.5); c.lineTo(0.7, -21.6); c.stroke();
-      c.fillStyle = '#a9432f'; c.beginPath(); c.moveTo(-6.6, -17.2); c.quadraticCurveTo(-3.6, -21.4, 0.6, -21.9); c.quadraticCurveTo(5.2, -21.2, 7.6, -17); c.quadraticCurveTo(0.6, -14.7, -6.6, -17.2); c.fill();
+      c.fillStyle = BROLLY[kind]; c.beginPath(); c.moveTo(-6.6, -17.2); c.quadraticCurveTo(-3.6, -21.4, 0.6, -21.9); c.quadraticCurveTo(5.2, -21.2, 7.6, -17); c.quadraticCurveTo(0.6, -14.7, -6.6, -17.2); c.fill();
       c.fillStyle = 'rgba(30,20,18,.30)'; c.beginPath(); c.moveTo(0.6, -21.9); c.quadraticCurveTo(5.2, -21.2, 7.6, -17); c.quadraticCurveTo(4.4, -15.7, 2, -15.7); c.fill();
       c.lineWidth = 0.18; c.beginPath(); for (let i = 0; i <= 8; i++) { const t = i / 8; c.moveTo(0.6, -21.9); c.quadraticCurveTo(-3 + 7.6 * t, -20.4, -6.6 + 14.2 * t, -17.1 + Math.sin(t * 3.14) * 1.3); } c.stroke();
     } else if (kind === 1) {                             // sedge hat

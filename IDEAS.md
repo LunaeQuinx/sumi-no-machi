@@ -72,3 +72,8 @@ Not yet:
 Left out for now:
 - 1 turning the map (easy to get lost, one more button on a phone)
 - 14 bridge as its own building (could change bridges already built)
+
+## Version 1.2 (27 December 2026)
+
+Built: weather (rain, mist, wind, snow) with Genbei's words, building animation, patch notes.
+Waiting for the user's choice: new buildings, levels past 30, new decorations. Full seasons need new tree and roof pictures.

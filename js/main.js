@@ -271,6 +271,15 @@ window.SUMI = window.SUMI || {};
 
   /* ---------- drawing ---------- */
   const festK = t => g.fest && !g.fest.kind ? smooth(g.fest.t0, g.fest.t0 + 5000, t) * (1 - smooth(g.fest.t1 - 5000, g.fest.t1, t)) : 0;   // a festival brings its own night
+  /* weather: which, how strong (it comes and goes over a few seconds), and the clock its drops move by */
+  let calm = false; try { calm = localStorage.getItem('sumi-weather') === 'off'; } catch (e) { /* storage blocked */ }
+  function skyNow(t) {
+    const w = !calm && !titled && !wash && Sim.sky(g); if (!w) return null;
+    const k = smooth(g.sky.t0, g.sky.t0 + 6000, t) * (1 - smooth(g.sky.t1 - 6000, g.sky.t1, t)); return k > 0.004 ? { id: w.id, k, s: reduced ? null : t / 1000 % 1e5 } : null;
+  }
+  const airView = box => ({ iso, river: DATA.RIVER, grid: N, box, mine: (x, y) => g.plots.includes(Math.floor(y / DATA.PLOT) * PLOTS + Math.floor(x / DATA.PLOT)) });
+  const SWAY = { pine: 0.6, sakura: 1, maple: 1, bamboo: 1.7, koinobori: 1.6, wisteria: 0.5 };
+  const fresh = new Map();              // buildings finished a moment ago, for the puff of dust
   let titled = null;                    // the title screen is up: null, or the camera to drift round { x, y }
   function nightNow(t) {
     if (wash) return { night: 0, dusk: 0, fest: 0 };
@@ -380,7 +389,8 @@ window.SUMI = window.SUMI || {};
       for (const p of g.plots) diamond((p % PLOTS) * DATA.PLOT, Math.floor(p / PLOTS) * DATA.PLOT, DATA.PLOT, DATA.PLOT, null, 'rgba(93,115,80,.55)');
     }
 
-    const near = titled || wash ? null : reachNow(); if (near) reachGround(near);
+    const near = titled || wash ? null : reachNow(), sky = skyNow(t), view = sky && airView([...toWorld(0, 0), ...toWorld(W, H)]); if (sky) SUMI.Weather.ground(ctx, sky.id, sky.k, sky.s, view);
+    if (near) reachGround(near);
     // buildings with walkers threaded between them
     const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(W, H);
     const slots = stack.map(() => []), first = [];
@@ -405,25 +415,35 @@ window.SUMI = window.SUMI || {};
       if (p.boat) { const [bx, by] = iso(p.x, p.y); return Art.drawBoat(ctx, bx, by, p.boat, reduced ? 0 : t / 1000 % 1e5); }
       const x = p.x + (p.tx - p.x) * p.t, y = p.y + (p.ty - p.y) * p.t, [wx, wy0] = iso(x, y), wy = wy0 - rise(x, y);
       if (p.fade !== undefined) ctx.globalAlpha = p.fade;
-      Art.drawPerson(ctx, wx + p.side, wy, p.ph, p.kind, ((p.tx - p.x) - (p.ty - p.y) >= 0 ? 1 : -1) * (p.fade !== undefined && p.way < 0 ? -1 : 1));
+      Art.drawPerson(ctx, wx + p.side, wy, p.ph, p.kind, ((p.tx - p.x) - (p.ty - p.y) >= 0 ? 1 : -1) * (p.fade !== undefined && p.way < 0 ? -1 : 1), sky && sky.id === 'rain' && sky.k > 0.35);
       ctx.globalAlpha = 1;
     };
     first.forEach(walk);
     if (mode.mode === 'erase') for (const b of order) { const d = size(b); diamond(b.x, b.y, d.w, d.h, 'rgba(162,50,31,.10)', 'rgba(162,50,31,.55)'); }
     stack.forEach((b, i) => {
       if (b.arch) { const l = upon[b.x] || []; bridge(b, 0); l.filter(p => p.b === undefined).forEach(walk); bridge(b, 1); l.filter(p => p.b !== undefined).forEach(walk); slots[i].forEach(walk); return; }
-      const [wx, wy] = iso(b.x, b.y), sp = spriteOf(b);
+      const [wx, wy] = iso(b.x, b.y), works = b.state === 'building' || b.state === 'upgrading', sp = b.state === 'upgrading' ? Art.sprite(b.type, Math.min(b.lvl + 1, DATA.BUILDINGS[b.type].levels.length), bucket(), b.id, b.flip) : Art.sprite(b.type, b.lvl, bucket(), b.id, b.flip);
       const left = wx - sp.ax, top = wy - sp.ay;
       if (left < x1 && left + sp.w > x0 && top < y1 && top + sp.h > y0) {
         const d = size(b);
         if (selected === b.id) diamond(b.x, b.y, d.w, d.h, 'rgba(176,58,46,.16)', '#b03a2e');
         ctx.globalAlpha = (mode.mode === 'move' && ghost && ghost.id === b.id) ? 0.25 : mode.mode === 'erase' ? 0.34 : editing ? 0.72 : 1;   // see-through while erasing, to reach what stands behind
-        blit(sp, wx, wy);
+        const f = fresh.get(b.id), u = f ? (t - f) / 900 : 1; if (f && u >= 1) fresh.delete(b.id);
+        if (works) SUMI.Works.draw(ctx, { x: wx, y: wy, w: d.w, h: d.h, was: b.state === 'upgrading' ? spriteOf(b) : null, will: sp, top: wy - sp.ay + maskOf(sp).top * sp.h, p: clamp((t - b.t0) / Math.max(1, b.t1 - b.t0), 0, 1), s: reduced ? null : t / 1000 % 1e5, id: b.id });
+        else {
+          const lean = sky && sky.id === 'wind' && sky.s !== null && SWAY[b.type] ? SWAY[b.type] * sky.k * (0.022 + 0.026 * Math.sin(sky.s * 2.1 + b.x * 0.7 + b.y * 0.4)) : 0, hop = u < 1 && !reduced ? Math.sin(u * Math.PI) * 0.05 * (1 - u) : 0, foot = wy + (d.w + d.h - 1) * HH / 2 + 4;
+          if (lean || hop) { ctx.save(); ctx.translate(wx, foot); ctx.transform(1 - hop, 0, -lean, 1 + hop * 1.6, 0, 0); ctx.translate(-wx, -foot); }
+          blit(sp, wx, wy); if (sky && sky.id === 'snow') SUMI.Weather.cap(ctx, sp, wx, wy, sky.k);
+          if (lean || hop) ctx.restore();
+          if (u < 1 && !reduced) SUMI.Works.finish(ctx, wx, wy, d.w, d.h, u);
+        }
         ctx.globalAlpha = 1;
       }
       slots[i].forEach(walk);
     });
 
+    if (sky) { SUMI.Weather.river(ctx, sky.id, sky.k, sky.s, view); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); SUMI.Weather.air(ctx, sky.id, sky.k, sky.s, W, H); }
+    Snd.weather(sky && !document.hidden ? sky.id : '');
     drawLight(n);
     if (n.fest > 0.01) { worldTransform(); for (const p of strings) if (p.b) Art.garlandGlow(ctx, p.a, p.b, n.fest); Art.skyLanterns(ctx, x0, y0, x1, y1, reduced ? 9 : t / 1000 % 1e5, n.fest); }
     const ev = titled || wash ? null : Sim.feast(g); if (ev && !reduced) flecks(ev, t);
@@ -716,7 +736,8 @@ window.SUMI = window.SUMI || {};
       else if (e.type === 'visit') { if (e.state === 'come' && !wash) { UI.toast('Someone is coming up the road.'); Snd.ready(); } }
       else if (e.type === 'festival') { const ev = (DATA.EVENTS || []).find(k => k.id === e.kind); if (e.state === 'start') { UI.festival(ev || DATA.FESTIVAL); Snd.quest(); } else UI.toast(ev ? ev.end : 'The lanterns are out. Good night, and thank you.'); }
       else if (e.type === 'trip') { UI.toast(e.person.name + ' is back from the road.'); Snd.ready(); }
-      else if (e.type === 'done') Snd.done();
+      else if (e.type === 'done') { Snd.done(); fresh.set(e.b.id, now()); }
+      else if (e.type === 'sky') { if (e.state === 'end') SUMI.Weather.melt(); else if (!titled && !wash && !film) UI.toast(Sim.sky(g) ? Sim.sky(g).start : ''); }
       else if (e.type === 'ready') Snd.ready();
     }
   }
@@ -881,6 +902,7 @@ window.SUMI = window.SUMI || {};
       backup: () => UI.backup(), settings: () => UI.settings(), help: () => UI.help()
     });
   }
+  api.weather = on => { if (on !== undefined) { calm = !on; try { localStorage.setItem('sumi-weather', on ? 'on' : 'off'); } catch (e) { /* storage blocked */ } } return !calm; };
   api.toTitle = () => { save(); SUMI.Intro.stop(); title(0); };
 
   /* back after a while: homes have kept earning (Sim.earnAway), and this is what waits on the roofs */
@@ -891,12 +913,18 @@ window.SUMI = window.SUMI || {};
     return { seconds: Math.round(seconds), earned: got ? got.coins : 0, ready, wait };
   }
 
+  /* Genbei speaks once, at the first rain a player sees with the lessons done */
+  function firstRain() {
+    const w = Sim.sky(g); if (g.told || !w || w.id !== 'rain' || tour < 9 || titled || wash || film || mode.mode !== 'normal' || selected || SUMI.Intro.open || UI.busy()) return;
+    if (now() - g.sky.t0 > 5000 && SUMI.Intro.rain(() => save())) g.told = 1;
+  }
+
   /* ---------- run ---------- */
   let last = 0, uiAt = 0, saveAt = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (ts - last) / 1000) * (Dev ? Dev.speed : 1), t = now(), work = Dev ? performance.now() : 0; last = ts;
-    if (ts - uiAt > 200) { uiAt = ts; Sim.tick(g, t); pump(); if (ghost) checkGhost(); if (selected && !find(selected)) select(null); UI.update(g, t); SUMI.Intro.update(g); }
+    if (ts - uiAt > 200) { uiAt = ts; Sim.tick(g, t); pump(); if (ghost) checkGhost(); if (selected && !find(selected)) select(null); UI.update(g, t); SUMI.Intro.update(g); firstRain(); }
     if (ts - saveAt > 8000) { saveAt = ts; save(); }
     if (!reduced) stepPeople(dt);
     stepGuest(dt); stepTreks(dt);

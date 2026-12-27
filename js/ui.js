@@ -500,7 +500,7 @@ window.SUMI = window.SUMI || {};
         off(skip, !!skipWhy);
       }
       const cp = Number(i.charmPct) || 0;
-      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, ev = SUMI.Sim.feast(G), more = [cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', ev && ev.good && lv.out && lv.out[ev.good] ? ev.name + ': +' + ev.pct + '% ' + resName(ev.good, 2) : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
+      const fp = catOf(d) === 'home' && SUMI.Sim.festive(G) ? D().FESTIVAL.homePct : 0, ev = SUMI.Sim.feast(G), air = SUMI.Sim.sky(G), more = [air && ((air.homes && catOf(d) === 'home') || (air.goods && lv.out && air.goods.some(q => lv.out[q]))) ? air.name + ': ' + (air.homes ? '+' + air.pct + '% income' : 'works ' + air.pct + '% faster') : '', cp > 0 ? 'Charm nearby: +' + Math.round(cp) + '% income' : '', fp ? 'Lantern festival: +' + fp + '% income' : '', ev && ev.good && lv.out && lv.out[ev.good] ? ev.name + ': +' + ev.pct + '% ' + resName(ev.good, 2) : '', lv.charm && lv.radius && st !== 'building' ? api.reachWords(b.id) : ''].filter(Boolean).join('. ');
       show(bonus, more); if (more) txt(bonus, more);
       if (up) {
         upWhy = i.canUpgrade ? '' : i.why || 'This cannot be upgraded right now.';
@@ -584,7 +584,8 @@ window.SUMI = window.SUMI || {};
       okBtn('Light the lanterns')] }));
   }
   function updateFest() {
-    const on = SUMI.Sim.festive(G), ev = SUMI.Sim.feast(G); show(E.fest, on || ev);
+    const on = SUMI.Sim.festive(G), ev = SUMI.Sim.feast(G), air = SUMI.Sim.sky(G); show(E.fest, on || ev || air); cls(E.fest, 'sm-sky', !on && !ev && !!air);
+    if (air && !on && !ev) { txt(E.festK, air.kanji); txt(E.festT, air.name + ': ' + air.gives + ' for ' + dur((G.sky.t1 - T) / 1000)); }
     if (on || ev) { txt(E.festK, ev ? ev.kanji : '祭'); txt(E.festT, (ev ? ev.name + ': ' + (ev.good ? '+' + ev.pct + '% ' + resName(ev.good, 2) : 'better fish bite') : 'Lantern festival: homes pay ' + D().FESTIVAL.homePct + '% more') + ' for ' + dur((G.fest.t1 - T) / 1000)); }
   }
   function visitor() {
@@ -656,6 +657,14 @@ window.SUMI = window.SUMI || {};
       h('p', 'sm-dim', 'Sent with it: the game version, your level, your screen size and your browser’s name. Your town is not sent.'), note, send] });
   }
 
+  /* patch notes. A small mark on the button until this version's notes have been opened */
+  const SEEN = 'sumi-news';
+  const unread = () => { try { return localStorage.getItem(SEEN) !== D().VERSION; } catch (e) { return false; } };
+  function news() {
+    try { localStorage.setItem(SEEN, D().VERSION); } catch (e) { /* storage blocked */ }
+    openDlg({ kind: 'news', label: 'What’s new', nodes: [dlgHead('What’s new', '新着'),
+      ...(D().NEWS || []).map(n => h('section', 'sm-news', h('h3', '', 'Version ' + n.v + ': ' + n.title), h('div', 'sm-dim', n.date), h('ul', '', ...n.items.map(t => h('li', '', t))))), okBtn('Close')] });
+  }
   let muted = false;
   function menu() {
     if (SUMI.Audio && typeof SUMI.Audio.muted === 'boolean') muted = SUMI.Audio.muted;    // the choice outlives a reload
@@ -675,7 +684,9 @@ window.SUMI = window.SUMI || {};
       h('div', 'sm-stack',
         sw('Sound', () => !muted, () => { const r = api.toggleMute(); muted = typeof r === 'boolean' ? r : !muted; }),
         slider('Game sounds', 'sfx'), slider('Wind', 'amb'),
+        sw('Show weather', () => api.weather(), () => api.weather(!api.weather())),
         btn('sm-line', help, 'How to play'),
+        btn('sm-line' + (unread() ? ' sm-unread' : ''), news, 'What’s new', ...(unread() ? [h('b', '', 'New')] : [])),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.toTitle(); }, 'Main menu'),
         btn('sm-line', () => { closeDlg(); setPanel(null); api.replayIntro(); }, 'Hear Genbei’s story again'),
         btn('sm-line', rename, api.townName() ? 'Rename village' : 'Name your village'),
@@ -782,6 +793,7 @@ window.SUMI = window.SUMI || {};
         li('quests', 'Help the townspeople', 'Quests give coins, ink and XP. XP raises your level and unlocks buildings.'),
         li('pop', 'Meet travellers', 'Someone with a “!” over their head wants to ask for something. Saying no costs nothing.'),
         li('land', 'Grow', 'Tap the misty land beside your town to buy it. Trees and lanterns add charm, so nearby homes earn more. The gold area shows how far each one reaches.'),
+        li('tea', 'Watch the sky', 'Rain helps rice and tea, mist brings better fish, wind helps the woodyards, and in the snow homes pay more. Weather never harms the town.'),
         li('coins', 'Come back later', awayWords()),
         li('build', 'Move, turn, erase', 'Tap a building to move or turn it. Erase makes the town see-through, so you can reach roads behind roofs.'),
         li('ink', 'Spend ink with care', 'Ink finishes a timer at once. It is only ever earned by playing.')),
@@ -899,6 +911,7 @@ window.SUMI = window.SUMI || {};
   }
 
   SUMI.UI = {
+    news, busy: () => !!dlg || queue.length > 0 || root.classList.contains('sm-has-panel') || root.classList.contains('sm-at-water'),
     trips, tripHome, init, update, toast, select, levelUp, setMode, anchor, askRemove, feedback, offline, plot, visitor, festival, hold,
     // extras beyond the contract, all optional to use
     selected: () => selId, blocking: () => !!dlg, help: () => { if (root) help(); },

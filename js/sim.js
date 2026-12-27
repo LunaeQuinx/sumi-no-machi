@@ -175,7 +175,8 @@ window.SUMI = window.SUMI || {};
   function outputOf(g, b) {
     var lv = lvOf(b, b.held || b.lvl), pct = charmPct(g, b), out = {};
     if (festive(g) && defOf(b.type).cat === 'home') pct += D().FESTIVAL.homePct;
-    var ev = feast(g);
+    var ev = feast(g), w = sky(g);
+    if (w && w.homes && defOf(b.type).cat === 'home') pct += w.pct;
     for (var k in lv.out) if (own(lv.out, k)) out[k] = k === 'coins' ? Math.round(lv.out[k] * (100 + pct) / 100) : ev && ev.good === k ? Math.ceil(lv.out[k] * (100 + ev.pct) / 100) : lv.out[k];
     return out;
   }
@@ -194,6 +195,15 @@ window.SUMI = window.SUMI || {};
     if (isAuto(defOf(b.type), lvOf(b))) begin(b, 'busy', t, b.prog); else rest(b, t);
     delete b.prog;
   }
+  // Good weather: a workshop it suits gets pct percent more done in the same time.
+  function hurry(g, from, to) {
+    var w = g.sky && skyDef(g.sky.kind); if (!w || !w.goods) return;
+    var more = Math.round((Math.min(to, g.sky.t1) - Math.max(from, g.sky.t0)) * w.pct / 100); if (!(more > 0)) return;
+    g.buildings.forEach(function (b) {
+      if (b.state !== 'busy' || paused(g, b) || b.t1 <= from) return;
+      var out = lvOf(b).out || {}; if (w.goods.some(function (k) { return own(out, k); })) { b.t0 -= more; b.t1 -= more; }
+    });
+  }
   // Brings the world from g.now to now.
   function advance(g, now) {
     if (!isNum(now)) return;
@@ -206,9 +216,12 @@ window.SUMI = window.SUMI || {};
       if (g.fest) { g.fest.t0 += shift; g.fest.t1 += shift; }
       if (g.visitAt != null) g.visitAt += shift;
       if (g.festAt != null) g.festAt += shift;
+      if (g.sky) { g.sky.t0 += shift; g.sky.t1 += shift; }
+      if (g.skyAt != null) g.skyAt += shift;
       g.trips.forEach(function (t) { t.t0 += shift; t.t1 += shift; });
       return;
     }
+    hurry(g, prev, now);
     g.buildings.forEach(function (b) {
       var t = prev, was;
       while (timed(b)) {
@@ -319,6 +332,28 @@ window.SUMI = window.SUMI || {};
   function festive(g) { return !!g.fest && !g.fest.kind && g.now < g.fest.t1; }
   function eventDef(id) { return (D().EVENTS || []).filter(function (e) { return e.id === id; })[0] || null; }
   function feast(g) { return g.fest && g.fest.kind && g.now < g.fest.t1 ? eventDef(g.fest.kind) : null; }
+  function skyDef(id) { var W = D().WEATHER; return W ? W.kinds.filter(function (k) { return k.id === id; })[0] || null : null; }
+  function sky(g) { return g.sky && g.now < g.sky.t1 ? skyDef(g.sky.kind) : null; }
+  // Clear sky most of the time. A festival always has the evening to itself.
+  function weather(g) {
+    var W = D().WEATHER, F = D().FESTIVAL, gap = function () { return Math.round((W.gapSec[0] + (W.gapSec[1] - W.gapSec[0]) * roll(g)) * 1000); };
+    if (!W || g.level < W.unlock) return;
+    if (g.skyAt == null) g.skyAt = g.now + W.firstSec * 1000;
+    if (g.sky && (g.now >= g.sky.t1 || g.fest)) { var was = g.sky.kind; g.sky = null; g.skyAt = g.now + gap(); emit(g, { type: 'sky', state: 'end', kind: was }); }
+    if (g.sky || g.now < g.skyAt) return;
+    if (g.now - g.skyAt > 60000) { g.skyAt = g.now + 60000 + Math.round(roll(g) * 180000); return; }       // the game was closed: do not greet everyone with weather
+    if (g.fest) { g.skyAt = g.fest.t1 + 60000; return; }
+    if (F && g.festAt != null && g.festAt - g.now < W.lastSec * 1000) { g.skyAt = Math.max(g.now, g.festAt) + F.lastSec * 1000 + 60000; return; }
+    var can = W.kinds.filter(function (k) { return k.id !== g.lastSky && (!k.fish || !!dockOf(g)); }), kind = g.skies ? can[Math.floor(roll(g) * can.length)].id : W.kinds[0].id;
+    g.sky = { kind: kind, t0: g.now, t1: g.now + W.lastSec * 1000 }; g.skies++; g.lastSky = kind;
+    emit(g, { type: 'sky', state: 'start', kind: kind });
+  }
+  function loadSky(g, s) {
+    var W = D().WEATHER, far = function (t, sec) { return isNum(t) ? Math.round(clamp(t, -MAX_TIME, g.now + sec * 1000)) : null; };
+    g.sky = null; g.skies = count(s.skies, 0); g.lastSky = skyDef(s.lastSky) ? s.lastSky : ''; g.told = s.told ? 1 : 0;
+    g.skyAt = W ? far(s.skyAt, Math.max(W.firstSec, W.gapSec[1]) + 600) : null;
+    if (W && isObj(s.sky) && skyDef(s.sky.kind) && isNum(s.sky.t1)) { var t1 = far(s.sky.t1, W.lastSec); g.sky = { kind: s.sky.kind, t0: t1 - W.lastSec * 1000, t1: t1 }; }
+  }
   function nextFeast(g) {
     if (g.feasts % 2 === 0) return '';                                  // every other one is the lanterns
     var can = (D().EVENTS || []).filter(function (e) { return e.id !== g.lastFeast && (e.fish ? !!dockOf(g) : g.buildings.some(function (b) { return finished(b) && lvOf(b).out && own(lvOf(b).out, e.good); })); });
@@ -404,6 +439,7 @@ window.SUMI = window.SUMI || {};
     }
     if (F && isObj(s.fest) && isNum(s.fest.t1)) { var t1 = far(s.fest.t1, F.lastSec); g.fest = { t0: t1 - F.lastSec * 1000, t1: t1 }; if (eventDef(s.fest.kind)) g.fest.kind = s.fest.kind; }
     g.feasts = count(s.feasts, 0); g.lastFeast = eventDef(s.lastFeast) ? s.lastFeast : '';
+    loadSky(g, s);
   }
 
   // ---------- fishing ----------
@@ -413,8 +449,8 @@ window.SUMI = window.SUMI || {};
   function dockOf(g) { return g.buildings.filter(function (b) { return defOf(b.type).fishing && finished(b); })[0] || null; }
   function cast(g, night) {
     if (!F() || !dockOf(g)) return fail('Build a Fishing Dock first.');
-    var names = Object.keys(F().grades), odds = F().rods[g.fishing.rod].odds, r = roll(g) * 100, i = 0, ev = feast(g);
-    if (ev && ev.fish) r = Math.max(r, roll(g) * 100);                    // a second chance at something better
+    var names = Object.keys(F().grades), odds = F().rods[g.fishing.rod].odds, r = roll(g) * 100, i = 0, ev = feast(g), air = sky(g);
+    if ((ev && ev.fish) || (air && air.fish)) r = Math.max(r, roll(g) * 100);                    // a second chance at something better
     while (i < names.length - 1 && r >= odds[i]) r -= odds[i++];
     var pool = [];
     for (; i >= 0 && !pool.length; i--) pool = F().fish.filter(function (f) { return f.grade === names[i] && (!f.night || night) && (!f.fest || festive(g)) && (!f.rod || g.fishing.rod >= f.rod); });
@@ -690,10 +726,11 @@ window.SUMI = window.SUMI || {};
       v: 2, grid: D().GRID, now: g.now, nextId: g.nextId, coins: g.coins, ink: g.ink, goods: g.goods, xp: g.xp, level: g.level,
       plots: g.plots, roads: g.roads, buildings: g.buildings, quests: g.quests, stats: g.stats, helpers: g.helpers,
       seed: g.seed, visits: g.visits, lastGuest: g.lastGuest, visit: g.visit, visitAt: g.visitAt, fest: g.fest, festAt: g.festAt, feasts: g.feasts, lastFeast: g.lastFeast,
+      sky: g.sky, skyAt: g.skyAt, skies: g.skies, lastSky: g.lastSky, told: g.told,
       fishing: g.fishing, gifts: g.gifts, trips: g.trips
     }));
   }
-  function tick(g, now) { advance(g, now); refreshQuests(g); wander(g); homecoming(g); }
+  function tick(g, now) { advance(g, now); refreshQuests(g); wander(g); weather(g); homecoming(g); }
 
   // ---------- building ----------
   function canPlace(g, type, x, y, ignoreId, flip) {
@@ -982,6 +1019,6 @@ window.SUMI = window.SUMI || {};
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
     claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, wet: wet, reach: reach, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,
-    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, feast: feast, earnAway: earnAway, at: at, drain: drain
+    sendTrip: sendTrip, claimTrip: claimTrip, tripInfo: tripInfo, tripMax: tripMax, distance: distance, working: working, info: info, buildingInfo: buildingInfo, questInfo: questInfo, nextQuestLevel: nextQuestLevel, visitor: visitor, answer: answer, festive: festive, feast: feast, sky: sky, earnAway: earnAway, at: at, drain: drain
   };
 })();
