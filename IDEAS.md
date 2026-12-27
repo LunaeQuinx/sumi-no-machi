@@ -77,3 +77,7 @@ Left out for now:
 
 Built: weather (rain, mist, wind, snow) with Genbei's words, building animation, patch notes.
 Waiting for the user's choice: new buildings, levels past 30, new decorations. Full seasons need new tree and roof pictures.
+
+## Version 1.3 (27 December 2026)
+
+Built: ten new places from level 15 to 29, their five requests, a turning wheel, smoke and steam.

@@ -16,21 +16,26 @@ window.SUMI = window.SUMI || {};
     const i = new Image(); i.onload = () => { img[n] = i; ok(); }; i.onerror = () => no(new Error('picture ' + n)); i.src = PICS[n].src;
   })));
 
-  /* The views from behind are a second big file. It is only fetched once somebody turns a building that far, and each
-     picture is only opened when it is first drawn. Until then back() says no and the front view stands in. */
-  let backs = null, backsAt = 0; const coming = {};
-  Art.wantBacks = function () {
-    if (backs || Date.now() - backsAt < 20000) return; backsAt = Date.now();
-    backs = document.createElement('script'); backs.src = new URL('ink-backs.js', HERE).href;
-    backs.onload = () => { Object.assign(PICS, window.INK_BACKS || {}); window.INK_BACKS = null; };
-    backs.onerror = () => { backs.remove(); backs = null; };          // tried again later
-    document.head.append(backs);
-  };
-  function back(n) {
-    if (img[n]) return true; if (!PICS[n]) { Art.wantBacks(); return false; }
+  /* Three more picture files are only fetched when something in them is first shown: the views from behind, and the places of
+     level 15 and up (front and back). Each picture in them is only opened when it is first drawn. have() says no until then,
+     and something else stands in: the front view for a back view, the timber frame for a whole building. */
+  const LATE = /^(kiln|plum|lampmaker|samurai|zen|watermill|drum|onsen|moon|villa|liondog|smith|cedar|bell|temple)$/, ONE_WAY = /^(plum|cedar)$/, late = n => LATE.test(n.split('.')[0]);
+  const PACKS = { INK_BACKS: 'ink-backs.js', INK_MORE: 'ink-more.js', INK_MORE_BACKS: 'ink-more-backs.js' }, packs = {}, coming = {}; let waiting = [];
+  function fetchPack(name) {
+    const p = packs[name] || (packs[name] = { at: 0, el: null }); if (p.el || Date.now() - p.at < 20000) return; p.at = Date.now();
+    const el = p.el = document.createElement('script'); el.src = new URL(PACKS[name], HERE).href;
+    el.onload = () => { Object.assign(PICS, window[name] || {}); window[name] = null; };
+    el.onerror = () => { el.remove(); p.el = null; };                 // tried again later
+    document.head.append(el);
+  }
+  Art.wantBacks = type => fetchPack(type && late(type) ? 'INK_MORE_BACKS' : 'INK_BACKS');
+  function have(n) {
+    if (img[n]) return true; if (!PICS[n]) { fetchPack(/\.[st]$/.test(n) ? late(n) ? 'INK_MORE_BACKS' : 'INK_BACKS' : 'INK_MORE'); return false; }
     if (!coming[n]) { const i = coming[n] = new Image(); i.onload = () => { img[n] = i; }; i.src = PICS[n].src; }
     return false;
   }
+  // icons in the menus are painted once, so they ask to be told when their picture has come
+  function soon(n, fn) { waiting.push([n, fn]); if (waiting.length === 1) (function look() { waiting = waiting.filter(q => { if (!have(q[0])) return true; q[1](); return false; }); if (waiting.length) setTimeout(look, 120); })(); }
 
   /* ---------- sprites ---------- */
   const cache = new Map();
@@ -43,7 +48,7 @@ window.SUMI = window.SUMI || {};
     const o = { canvas: cv, ax: p.ax, ay: p.ay, w: p.w, h: p.h }; cache.set(key, o); return o;
   }
   /* variant: any whole number, normally the building's id; odd ones use the second drawing where there is one */
-  Art.turns = type => !(DATA.BUILDINGS[type] || {}).shore && !!PICS[type + '.1.r'] || !!(DATA.BUILDINGS[type] || {}).gate;
+  Art.turns = type => !(DATA.BUILDINGS[type] || {}).shore && (LATE.test(type) ? !ONE_WAY.test(type) : !!PICS[type + '.1.r']) || !!(DATA.BUILDINGS[type] || {}).gate;
   /* a gate is painted once; it is shifted to sit on three tiles, and mirrored when turned */
   function span(sp, key, turned) {
     const id = key + (turned ? '|m' : '|s') + sp.canvas.width, hit = cache.get(id); if (hit) return hit;
@@ -56,9 +61,24 @@ window.SUMI = window.SUMI || {};
     turned = +turned || 0;
     lvl = clamp(Math.round(lvl) || 1, 1, 3); let n = type + '.' + lvl;
     if ((DATA.BUILDINGS[type] || {}).gate) return span(picture(n, scale), n, turned);
-    if (turned > 1 && PICS[n + '.r'] && back(n + (turned > 2 ? '.t' : '.s'))) n += turned > 2 ? '.t' : '.s';
+    if (LATE.test(type)) {
+      const w = turned && Art.turns(type) ? ['', '.r', '.s', '.t'][turned] : '';
+      if (w && have(n + w)) n += w; else if (!have(n)) { const d = DATA.BUILDINGS[type]; return Art.site(d.w, d.h, scale); }
+      return picture(n, scale);
+    }
+    if (turned > 1 && PICS[n + '.r'] && have(n + (turned > 2 ? '.t' : '.s'))) n += turned > 2 ? '.t' : '.s';
     else if (turned % 2 && PICS[n + '.r']) n += '.r'; else if (variant % 2 && PICS[n + '.b']) n += '.b';
     return picture(n, scale);
+  };
+  /* the watermill with its wheel a little further round; step: any whole number. The wheel alone is painted six times over. */
+  Art.wheel = function (lvl, scale, step) {
+    const n = 'watermill.' + lvl, k = step % 6, f = n + '.w' + k, id = n + '.turn' + k; let all = have(n); for (let i = 1; i < 6; i++) all = have(n + '.w' + i) && all;
+    if (!all) return Art.sprite('watermill', lvl, scale); if (!k) return picture(n, scale);
+    if (!img[id]) {
+      const a = PICS[n], b = PICS[f], u = img[n].naturalWidth / a.w, x = Math.round((a.ax - b.ax) * u), y = Math.round((a.ay - b.ay) * u), cv = canvas(img[n].naturalWidth, img[n].naturalHeight), c = cv.getContext('2d');
+      c.drawImage(img[n], 0, 0); c.clearRect(x, y, img[f].naturalWidth, img[f].naturalHeight); c.drawImage(img[f], x, y); cv.naturalWidth = cv.width; cv.naturalHeight = cv.height; img[id] = cv; PICS[id] = a;
+    }
+    return picture(id, scale);
   };
   const big = sp => ({ canvas: sp.canvas, ax: sp.ax * 4 / 3, ay: (sp.ay + 32) * 4 / 3 - 48, w: sp.w * 4 / 3, h: sp.h * 4 / 3 });   // the 3x3 scaffold, stretched to 4x4
   Art.site = (w, h, scale) => w * h === 3 ? span(picture('site.2', scale), 'site.2', h > w) : w * h === 16 ? big(picture('site.4', scale)) : picture('site.' + (w * h >= 9 ? 4 : w * h >= 4 ? 3 : w * h >= 2 ? 2 : 1), scale);
@@ -66,6 +86,10 @@ window.SUMI = window.SUMI || {};
   /* ---------- icons ---------- */
   const icons = new Map();
   Art.icon = function (type, size) {
+    if (LATE.test(type) && !have(type + '.1')) {
+      const c = canvas(1, 1), s = Math.max(8, Math.round(size || 32)); c.style.width = c.style.height = s + 'px';
+      soon(type + '.1', () => { const q = Art.icon(type, s); c.width = q.width; c.height = q.height; c.getContext('2d').drawImage(q, 0, 0); if (c.done) c.done(c); }); return c;
+    }
     if (!PICS[type + '.1']) return old.icon(type, size);
     size = Math.max(8, Math.round(size || 32)); const px = Math.round(size * clamp(window.devicePixelRatio || 1, 1, 3)), key = type + '|' + px;
     if (!icons.has(key)) {
@@ -95,11 +119,37 @@ window.SUMI = window.SUMI || {};
     theatre: l => (l > 1 ? [-1.0, -0.6, -0.2, 0.2, 0.6, 1.0] : [-0.9, -0.3, 0.3, 0.9]).map(x => [x, 0.86, 0.50]).concat([[1.14, -0.70, 0.72], [1.14, 0.02, 0.72], [0, 0.54, l > 2 ? 2.12 : l > 1 ? 1.78 : 1.62]]),
     castle: l => [[-0.50, 1.24, 0.53], [0.50, 1.24, 0.53]].concat(...Array.from({ length: l + 1 }, (_, i) => { const z = 0.44 + 0.08 * l + 0.245 + 0.62 * i, w = 0.70 - 0.115 * i, d = 0.60 - 0.115 * i; return [[-0.23, d, z], [0.23, d, z], [w, 0, z]]; }))
   };
+  Object.assign(G, {
+    kiln: l => [[-0.44, 0.70, 0.14], [0.63, -0.07, 0.32]].concat(l > 2 ? [[0.56, 0.06, 0.42]] : []), smith: l => [[0.36, -0.26, 0.22]].concat(l > 2 ? [[-0.34, 0.23, 0.98], [0.36, 0.23, 0.98]] : []),
+    lampmaker: l => [[-0.51, 0.72, 0.49], [-0.04, 0.72, 0.49], [0.43, 0.72, 0.49]].concat(l > 2 ? [[0.80, 0.36, 0.42]] : []),
+    samurai: l => [[-0.52, 1.40, 0.40], [0.52, 1.40, 0.40], [0.42, 0.66, 0.46]].concat(l > 2 ? [[-0.22, 0, 1.12]] : []), zen: l => l > 1 ? [[1.06, 0.96, 0.52], [-0.22, -1.06, 0.52]] : [],
+    watermill: l => [[0.38, 0.25, 0.60]].concat(l > 2 ? [[0.80, 0.12, 0.62], [0.32, 0.25, 1.02]] : []), drum: l => [[-0.62, 0.80, 0.42], [0, 0.40, l > 1 ? 2.10 : 1.66]].concat(l > 1 ? [[0.62, 0.80, 0.42]] : []),
+    onsen: l => [[-0.34, -0.08, 0.52], [0.30, -0.08, 0.52], [-0.34, 0.98, 0.55]].concat(l > 1 ? [[-0.70, -0.23, 1.0], [0, -0.23, 1.0], [0.60, -0.23, 1.0]] : []),
+    moon: l => [[-1.10, -0.62, 0.55]].concat(l > 1 ? [[1.16, 0.32, 0.52]] : []), bell: l => [[-0.78, 0.80, 0.44]].concat(l > 1 ? [[0.78, 0.80, 0.44]] : []),
+    villa: l => [[-0.46, -0.49, 0.44], [0.16, -0.49, 0.44], [0.78, -0.49, 0.44], [-0.62, 1.36, 0.55], [-0.52, 0.18, 0.50]].concat(l > 1 ? [[-1.07, 0.32, 0.42]] : [], l > 2 ? [[0.16, -0.57, 1.20]] : []),
+    temple: l => [[-0.52, 0.80, 0.76], [0.52, 0.80, 0.76], [-0.72, 1.34, 0.66], [0.72, 1.34, 0.66], [1.10, -0.40, 0.62]].concat(l > 1 ? [[0, 0.31, 1.53]] : [], l > 2 ? [[-1.56, 1.64, 0.42], [1.56, 1.64, 0.42]] : [])
+  });
+  /* where smoke and steam rise: same units, then 1 for smoke (only while the place is at work), 0 for steam */
+  const VENTS = {
+    kiln: l => [[-0.44, l > 1 ? -0.78 : -0.45, [1.07, 1.32, 1.57][l - 1], 1]], smith: l => [[0.36, -0.62, [1.48, 1.73, 2.08][l - 1], 1]],
+    onsen: () => [[0.20, 0.50, 0.10, 0], [0.62, 0.64, 0.10, 0], [0.42, 0.90, 0.10, 0]], temple: () => [[0, 1.40, 0.40, 0]]
+  };
+  const place = (d, q, turned) => { const f = turned > 1 ? -1 : 1, m = turned % 2 ? -1 : 1; return [m * (f * (q[0] - q[1]) * HW + (d.w - d.h) * 16), f * (q[0] + q[1]) * HH - q[2] * ZUP + (d.w + d.h - 2) * 8]; };
+  let puff = null;
+  Art.fumes = function (c, type, lvl, turned, wx, wy, s, busy, seed) {
+    if (!VENTS[type]) return; const d = DATA.BUILDINGS[type];
+    if (!puff) puff = [[250, 247, 238], [96, 89, 82]].map(q => { const cv = canvas(32, 32), x = cv.getContext('2d'), g = x.createRadialGradient(16, 16, 1, 16, 16, 16); g.addColorStop(0, `rgba(${q},.9)`); g.addColorStop(0.55, `rgba(${q},.42)`); g.addColorStop(1, `rgba(${q},0)`); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return cv; });
+    const was = c.globalAlpha;
+    VENTS[type](lvl).forEach((q, j) => {
+      if (q[3] && !busy) return; const p = place(d, q, turned), n = q[3] ? 6 : 3, high = q[3] ? 46 : 20;
+      for (let i = 0; i < n; i++) { const u = (s * (q[3] ? 0.17 : 0.24) + i / n + j * 0.37 + seed * 0.13) % 1, r = (q[3] ? 2.4 : 3) + u * (q[3] ? 8 : 7), x = wx + p[0] + Math.sin(u * 5 + i * 2 + j + seed) * (1 + u * 4) + u * u * (q[3] ? 13 : 3), y = wy + p[1] - u * high; c.globalAlpha = was * Math.min(1, u * 7) * (1 - u) * (q[3] ? 0.62 : 0.55); c.drawImage(puff[q[3]], x - r, y - r, r * 2, r * 2); }
+    }); c.globalAlpha = was;
+  };
   const lampMemo = {};
   Art.lamps = function (type, lvl, turned) {
     turned = Art.turns(type) ? +turned || 0 : 0; const key = type + lvl + '.' + turned; if (lampMemo[key]) return lampMemo[key];
-    const d = DATA.BUILDINGS[type], f = turned > 1 ? -1 : 1, m = turned % 2 ? -1 : 1;     // from behind, the lamps on the front are hidden
-    return (lampMemo[key] = (G[type] ? G[type](lvl) : []).filter(q => f > 0 || q[0] + q[1] < 0.3).map(q => [m * (f * (q[0] - q[1]) * HW + (d.w - d.h) * 16), f * (q[0] + q[1]) * HH - q[2] * ZUP + (d.w + d.h - 2) * 8]));
+    const d = DATA.BUILDINGS[type], f = turned > 1 ? -1 : 1;     // from behind, the lamps on the front are hidden
+    return (lampMemo[key] = (G[type] ? G[type](lvl) : []).filter(q => f > 0 || q[0] + q[1] < 0.3).map(q => place(d, q, turned)));
   };
 
   /* ---------- the ground, as one continuous painting ---------- */

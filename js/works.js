@@ -43,9 +43,9 @@ window.SUMI = window.SUMI || {};
   /* The work goes in three parts: the ground is marked out and footed with stones, the timber frame is raised, and then walls and
      roof close it from below while the poles climb along. A field or a garden has no frame, only the first part and the last.
      o: { x, y (of the first tile, in px), w, h (tiles), was: the picture standing there or null, will: the finished one, top: height
-     of its roof, site: the timber frame, siteTop, p: 0 to 1, s: seconds or null, id } */
+     of its roof, soft: a decoration, so no frame, site: the timber frame, siteTop, p: 0 to 1, s: seconds or null, id } */
   function draw(c, o) {
-    const at = (a, b) => [o.x + (a - b) * HW, o.y + (a + b - 1) * HH], e = [at(0, o.h), at(o.w, o.h), at(o.w, 0)], base = e[1][1], p = o.p, tall = base - o.top, house = tall > (o.w + o.h) * HH + 14, part = (a, b) => clamp((p - a) / (b - a), 0, 1);
+    const at = (a, b) => [o.x + (a - b) * HW, o.y + (a + b - 1) * HH], e = [at(0, o.h), at(o.w, o.h), at(o.w, 0)], base = e[1][1], p = o.p, tall = base - o.top, house = !o.soft && tall > (o.w + o.h) * HH + 14, part = (a, b) => clamp((p - a) / (b - a), 0, 1);
     c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
     if (!o.was) {
       const lay = part(0, 0.18), I = 0.10, q = [at(I, I), at(o.w - I, I), at(o.w - I, o.h - I), at(I, o.h - I)], outline = () => { c.beginPath(); q.forEach((k, i) => c[i ? 'lineTo' : 'moveTo'](k[0], k[1])); c.closePath(); };

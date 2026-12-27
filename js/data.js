@@ -377,6 +377,104 @@
         { charm: 90, radius: 8, out: { ink: 7 }, cycleSec: 1500, cycleXp: 52, upCost: { coins: 340000, wood: 600, cloth: 240 }, upSec: 1800 },
         { charm: 120, radius: 9, out: { ink: 9 }, cycleSec: 1500, cycleXp: 68 }
       ]
+    },
+
+    /* ---------- version 1.3: something new at every level from 15 to 29. Their pictures are in js/ink-more.js ---------- */
+    kiln: {
+      name: 'Pottery Kiln', kanji: '窯', cat: 'shop', w: 2, h: 2,
+      cost: { coins: 32000, wood: 110, cloth: 20 }, buildSec: 660, unlock: 15, xp: 420, max: 2, needsRoad: true,
+      desc: 'Wood goes in, bowls come out. Most of them round.',
+      levels: [
+        { jobs: 14, in: { wood: 18 }, out: { coins: 1350 }, cycleSec: 340, cycleXp: 32, upCost: { coins: 58000, wood: 180, cloth: 45 }, upSec: 1300 },
+        { jobs: 14, in: { wood: 30 }, out: { coins: 2350 }, cycleSec: 500, cycleXp: 48, upCost: { coins: 110000, wood: 280, cloth: 85 }, upSec: 1700 },
+        { jobs: 14, in: { wood: 48 }, out: { coins: 4000 }, cycleSec: 720, cycleXp: 72 }
+      ]
+    },
+    plum: {
+      name: 'Plum Tree', kanji: '梅', cat: 'deco', w: 1, h: 1,
+      cost: { coins: 900 }, buildSec: 25, unlock: 17, xp: 14, max: 60, needsRoad: false,
+      desc: 'It flowers before the snow is gone. A little proud of it.',
+      levels: [
+        { charm: 10, radius: 3, upCost: { coins: 2400 }, upSec: 180 },
+        { charm: 14, radius: 3 }
+      ]
+    },
+    lampmaker: {
+      name: 'Lantern Maker', kanji: '提灯', cat: 'shop', w: 2, h: 2,
+      cost: { coins: 75000, wood: 160, cloth: 70 }, buildSec: 960, unlock: 19, xp: 900, max: 2, needsRoad: true,
+      desc: 'Bamboo, paper and paste. The whole street glows by evening.',
+      levels: [
+        { jobs: 20, in: { wood: 12, cloth: 9 }, out: { coins: 2400 }, cycleSec: 500, cycleXp: 50, charm: 10, radius: 3, upCost: { coins: 130000, wood: 260, cloth: 110 }, upSec: 1600 },
+        { jobs: 20, in: { wood: 19, cloth: 14 }, out: { coins: 4200 }, cycleSec: 680, cycleXp: 74, charm: 14, radius: 3, upCost: { coins: 220000, wood: 380, cloth: 170 }, upSec: 1800 },
+        { jobs: 20, in: { wood: 30, cloth: 22 }, out: { coins: 7000 }, cycleSec: 920, cycleXp: 108, charm: 18, radius: 4 }
+      ]
+    },
+    samurai: {
+      name: 'Samurai House', kanji: '武家屋敷', cat: 'home', w: 3, h: 3,
+      cost: { coins: 60000, wood: 220, cloth: 80 }, buildSec: 900, unlock: 20, xp: 900, max: 4, needsRoad: true,
+      desc: 'Black boards, a long gate, and somebody practising at dawn.',
+      levels: [
+        { pop: 90, out: { coins: 1100 }, cycleSec: 400, cycleXp: 34, upCost: { coins: 120000, wood: 280, cloth: 110 }, upSec: 1500 },
+        { pop: 115, out: { coins: 1950 }, cycleSec: 560, cycleXp: 50, upCost: { coins: 240000, wood: 400, cloth: 170 }, upSec: 1800 },
+        { pop: 150, out: { coins: 3300 }, cycleSec: 800, cycleXp: 76 }
+      ]
+    },
+    zen: {
+      name: 'Stone Garden', kanji: '石庭', cat: 'deco', w: 3, h: 3,
+      cost: { coins: 26000, wood: 40 }, buildSec: 300, unlock: 21, xp: 260, max: 6, needsRoad: false,
+      desc: 'Raked sand and five rocks. Nobody agrees on what it means.',
+      levels: [
+        { charm: 48, radius: 5, upCost: { coins: 60000, wood: 120 }, upSec: 900 },
+        { charm: 66, radius: 5 }
+      ]
+    },
+    watermill: {
+      name: 'Watermill', kanji: '水車', cat: 'work', w: 2, h: 2, shore: true,
+      cost: { coins: 110000, wood: 320, cloth: 40 }, buildSec: 1200, unlock: 23, xp: 1500, max: 2, needsRoad: true,
+      desc: 'Stands in the river. The water does the work and the rice comes out white.',
+      levels: [
+        { jobs: 12, out: { rice: 90 }, cycleSec: 240, cycleXp: 36, upCost: { coins: 180000, wood: 420, cloth: 90 }, upSec: 1700 },
+        { jobs: 14, out: { rice: 150 }, cycleSec: 330, cycleXp: 54, upCost: { coins: 280000, wood: 560, cloth: 150 }, upSec: 1800 },
+        { jobs: 16, out: { rice: 240 }, cycleSec: 460, cycleXp: 84 }
+      ]
+    },
+    drum: {
+      name: 'Drum Tower', kanji: '太鼓櫓', cat: 'landmark', w: 2, h: 2,
+      cost: { coins: 260000, wood: 380, cloth: 140, ink: 10 }, buildSec: 1500, unlock: 24, xp: 3000, max: 1, needsRoad: true,
+      desc: 'It tells the town the hour, whether the town asked or not.',
+      levels: [
+        { charm: 80, radius: 8, out: { ink: 5 }, cycleSec: 1500, cycleXp: 60, upCost: { coins: 380000, wood: 520, cloth: 220 }, upSec: 1800 },
+        { charm: 110, radius: 9, out: { ink: 7 }, cycleSec: 1500, cycleXp: 80 }
+      ]
+    },
+    onsen: {
+      name: 'Hot Spring Inn', kanji: '温泉', cat: 'shop', w: 3, h: 3,
+      cost: { coins: 320000, wood: 450, cloth: 160 }, buildSec: 1700, unlock: 26, xp: 3600, max: 2, needsRoad: true,
+      desc: 'Tea, grilled fish and hot water. Guests forget to go home.',
+      levels: [
+        { jobs: 34, in: { tea: 26, fish: 18 }, out: { coins: 5200 }, cycleSec: 600, cycleXp: 90, charm: 24, radius: 5, upCost: { coins: 450000, wood: 600, cloth: 260 }, upSec: 2000 },
+        { jobs: 34, in: { tea: 40, fish: 28 }, out: { coins: 8800 }, cycleSec: 800, cycleXp: 130, charm: 32, radius: 5, upCost: { coins: 700000, wood: 800, cloth: 380 }, upSec: 2400 },
+        { jobs: 34, in: { tea: 60, fish: 42 }, out: { coins: 14500 }, cycleSec: 1080, cycleXp: 190, charm: 42, radius: 6 }
+      ]
+    },
+    moon: {
+      name: 'Moon Bridge Pond', kanji: '月橋', cat: 'deco', w: 3, h: 3,
+      cost: { coins: 90000, wood: 120 }, buildSec: 600, unlock: 27, xp: 800, max: 4, needsRoad: false,
+      desc: 'Seen in still water, the bridge makes a full moon.',
+      levels: [
+        { charm: 80, radius: 6, upCost: { coins: 180000, wood: 260, cloth: 60 }, upSec: 1500 },
+        { charm: 110, radius: 6 }
+      ]
+    },
+    villa: {
+      name: 'Noble’s Villa', kanji: '御殿', cat: 'home', w: 4, h: 4,
+      cost: { coins: 420000, wood: 500, cloth: 240 }, buildSec: 2000, unlock: 29, xp: 5000, max: 2, needsRoad: true,
+      desc: 'Covered walks round a private lake. There is a boat for looking at the moon.',
+      levels: [
+        { pop: 180, out: { coins: 3400 }, cycleSec: 540, cycleXp: 80, upCost: { coins: 600000, wood: 700, cloth: 340 }, upSec: 2400 },
+        { pop: 230, out: { coins: 5800 }, cycleSec: 720, cycleXp: 116, upCost: { coins: 900000, wood: 950, cloth: 480 }, upSec: 3000 },
+        { pop: 300, out: { coins: 9600 }, cycleSec: 1000, cycleXp: 170 }
+      ]
     }
   };
 
@@ -603,7 +701,24 @@
       'I danced. Nobody is to mention it.'),
     q('e_last', 'keeper', 29, 'e_square', { kind: 'level', n: 30 }, { coins: 300000, ink: 20, xp: 1000 },
       'The Lamp Goes On', 'I lit this lamp for a town that was gone. Reach level 30, and carry it a while.',
-      'It is yours now. I will just walk behind, and look at everything.')
+      'It is yours now. I will just walk behind, and look at everything.'),
+
+    /* the places of version 1.3 */
+    q('f_kiln', 'teamaster', 15, null, { kind: 'build', target: 'kiln', n: 1 }, { coins: 8000, ink: 3, xp: 1200 },
+      'Bowls That Match', 'I serve forty guests from nineteen bowls. Build a Pottery Kiln.',
+      'None of them match. I find I prefer it.'),
+    q('f_house', 'carpenter', 20, 'f_kiln', { kind: 'build', target: 'samurai', n: 1 }, { coins: 20000, ink: 4, xp: 2500 },
+      'A Quiet Sword', 'A samurai family is walking the pass, looking for walls. Build a Samurai House.',
+      'He bowed to my hammer. I bowed to his sword. We are friends now.'),
+    q('f_mill', 'child', 23, 'f_house', { kind: 'build', target: 'watermill', n: 1 }, { coins: 40000, ink: 6, xp: 4500 },
+      'The River Can Help', 'If the river is so strong, why does it not work? Build a Watermill.',
+      'It goes round and round and it never gets dizzy. I did.'),
+    q('f_inn', 'teamaster', 26, 'f_mill', { kind: 'build', target: 'onsen', n: 1 }, { coins: 80000, ink: 8, xp: 8000 },
+      'Hot Water, No Hurry', 'There is a warm spring under the reeds. Build the Hot Spring Inn round it.',
+      'I went in to test it. That was yesterday.'),
+    q('f_villa', 'monk', 29, 'f_inn', { kind: 'build', target: 'villa', n: 1 }, { coins: 120000, ink: 12, xp: 10000 },
+      'Even Nobles Get Wet Feet', 'A noble family has heard of us, and of how we came back. Build the Noble’s Villa.',
+      'They asked who rules here. I pointed at the lamp.')
   ];
 
   /* ---------- fishing ----------
@@ -726,6 +841,15 @@
   /* Patch notes, newest first. The game's version IS the first one here, so every change players can notice gets an entry:
      small fixes raise the last number (1.2 to 1.2.1), new things raise the middle one (1.2 to 1.3). */
   var NEWS = [
+    { v: '1.3', date: '27 December 2026', title: 'Ten new places', items: [
+      'Something new at every level from 15 to 29.',
+      'Shops: Pottery Kiln, Lantern Maker and Hot Spring Inn.',
+      'Homes: Samurai House and Noble’s Villa.',
+      'Work: a Watermill that stands in the river, with a wheel that really turns.',
+      'Landmark: the Drum Tower.',
+      'Decorations: Plum Tree, Stone Garden and Moon Bridge Pond.',
+      'Smoke rises from the kiln while it works, and steam from the hot spring.',
+      'Five new requests from the villagers.'] },
     { v: '1.2', date: '27 December 2026', title: 'Weather over the town', items: [
       'Weather: soft rain, morning mist, windy days and quiet snow. It never harms the town, and each one helps a little.',
       'Genbei has something to say when the first rain falls.',

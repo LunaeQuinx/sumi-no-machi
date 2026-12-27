@@ -185,3 +185,11 @@ These replace the older numbers above.
 - **Genbei's words** at the first rain (`Intro.rain`), once per town (`g.told`), only after the lessons and with no dialog open.
 - **Building work** (`js/works.js`): three parts for a new house: ground and stones (to 0.18), the timber frame `Art.site` (to 0.52), then the finished picture from below behind poles. Fields and gardens have no frame. An upgrade puts up poles, then closes over the old picture. One to three workers by size. It follows `b.t0`/`b.t1`; nothing is saved.
 - **Patch notes** are `DATA.NEWS`; `DATA.VERSION` is its first entry. Key `sumi-news` remembers the last version read.
+
+## Version 1.3 (ten new places)
+
+- Kiln 15, plum 17, lampmaker 19, samurai 20, zen 21, watermill 23, drum 24, onsen 26, moon 27, villa 29. No unlock between 1 and 30 is empty now.
+- **Their pictures are in two more files**, `js/ink-more.js` and `js/ink-more-backs.js`, so the game does not open slower. `have(name)` in `js/ink.js` fetches the file the first time one is shown; until then the timber frame stands in, and a menu icon paints itself when its picture comes (`done`). A new late place must be added to `LATE` in `js/ink.js` and in `tools/bake.py`.
+- **The wheel** of the watermill is painted in six steps of 10 degrees (`watermill.1.w1` to `.w5`, wheel only). `Art.wheel` lays one over the still picture.
+- **Smoke and steam**: `VENTS` and `Art.fumes` in `js/ink.js`. Smoke only while the place works. Off with reduced motion.
+- A decoration has no timber frame while it is built (`soft`).

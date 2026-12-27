@@ -74,8 +74,8 @@ window.SUMI = window.SUMI || {};
     c.width = c.height = s;
     const x = c.getContext('2d');
     try {
-      const src = SUMI.Art[fn](id, s), k = Math.min(s / src.width, s / src.height);
-      x.drawImage(src, (s - src.width * k) / 2, (s - src.height * k) / 2, src.width * k, src.height * k);
+      const src = SUMI.Art[fn](id, s), put = () => { const k = Math.min(s / src.width, s / src.height); x.drawImage(src, (s - src.width * k) / 2, (s - src.height * k) / 2, src.width * k, src.height * k); };
+      if (src.width > 1) put(); else src.done = put;                  // its picture is still on the way
     } catch (err) {
       x.fillStyle = '#1a1712'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.font = Math.round(s * .55) + 'px serif'; x.fillText((fallback || '墨').charAt(0), s / 2, s / 2);
