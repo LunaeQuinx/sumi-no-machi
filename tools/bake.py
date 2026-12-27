@@ -19,7 +19,7 @@ ANGLE, SCALE, WORKERS, LIMIT = 'vulkan', 6, 3, 90
 HEAD = '/* Painted pictures of every place, made by tools/bake.js. Do not edit by hand. */\nwindow.INK_SPRITES={\n'
 
 # later additions, and how many levels each has
-NEWER = {'dock': 2, 'fishpond': 3, 'sushi': 3, 'bamboo': 1, 'maple': 2, 'wisteria': 1, 'bridge': 1, 'fox': 1, 'koinobori': 1, 'harbour': 2, 'square': 1, 'bigcastle': 3}
+NEWER = {'dock': 2, 'fishpond': 3, 'sushi': 3, 'bamboo': 1, 'maple': 2, 'wisteria': 1, 'bridge': 1, 'fox': 1, 'koinobori': 1, 'harbour': 2, 'square': 1, 'bigcastle': 3, 'kiln': 3, 'watermill': 3, 'onsen': 3}
 
 
 def everything():
@@ -30,7 +30,7 @@ def everything():
             names += [f'{t}.{l}.r'] if t not in ('torii', 'pine', 'sakura') else []   # turned to face the other way
     for t, n in NEWER.items():
         for l in range(1, n + 1):
-            names += [f'{t}.{l}'] + ([] if t in ('bamboo', 'wisteria', 'fox', 'koinobori', 'maple', 'dock', 'harbour') else [f'{t}.{l}.r'])
+            names += [f'{t}.{l}'] + ([] if t in ('bamboo', 'wisteria', 'fox', 'koinobori', 'maple', 'dock', 'harbour', 'watermill') else [f'{t}.{l}.r'])
     return names + [n[:-1] + v for n in names if n.endswith('.r') for v in 'st']
 
 
