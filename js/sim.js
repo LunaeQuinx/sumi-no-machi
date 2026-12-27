@@ -1015,7 +1015,7 @@ window.SUMI = window.SUMI || {};
   }
   function drain(g) { var e = g.events; g.events = []; return e; }
 
-  window.SUMI.Sim = {
+  window.SUMI.Sim = { CHARM_CAP: CHARM_CAP,
     create: create, serialize: serialize, tick: tick, canPlace: canPlace, place: place, setRoad: setRoad, clearRoad: clearRoad,
     act: act, turn: turn, move: move, remove: remove, upgrade: upgrade, skip: skip, skipCost: skipCost, buyPlot: buyPlot, plotInfo: plotInfo,
     claimQuest: claimQuest, hire: hire, dismiss: dismiss, helperJob: helperJob, helperJobs: helperJobs, helperSkill: helperSkill, dim: dim, wet: wet, reach: reach, passOf: passOf, cast: cast, land: land, letGo: letGo, buyRod: buyRod, sellFish: sellFish, fishDef: fishDef, dockOf: dockOf,

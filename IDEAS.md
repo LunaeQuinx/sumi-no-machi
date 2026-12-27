@@ -22,7 +22,7 @@
 ## Open
 
 - Not agreed yet: night thieves and guards, raids, side quests with choices, daily requests, returning travellers, find-it-in-town, brush writing.
-- Late levels (21 to 30) are balanced by arithmetic only, nobody has played them through.
+- Late levels (21 to 35) were only played through by the robot player: about 36 hours of play without a break, 10 days when looking in every 10 minutes.
 
 - Live at https://sumi-no-machi.vercel.app (since 2026-12-26).
 - Music: the file the owner supplied is someone else's track, so it is not used.
@@ -81,3 +81,7 @@ Waiting for the user's choice: new buildings, levels past 30, new decorations. F
 ## Version 1.3 (27 December 2026)
 
 Built: ten new places from level 15 to 29, their five requests, a turning wheel, smoke and steam.
+
+## Version 1.4 (27 December 2026)
+
+Built: levels 31 to 35, Great Temple, Swordsmith, Temple Bell, Great Cedar, Stone Lion-Dog, four requests.

@@ -142,7 +142,7 @@ window.SUMI = window.SUMI || {};
     const out = [];
     if (lv.pop) out.push('+' + lv.pop + (lv.pop === 1 ? ' resident' : ' residents'));
     if (pairs(lv.out).length) out.push(list(lv.out) + (lv.cycleSec ? ' every ' + dur(lv.cycleSec) : ''));
-    if (lv.charm) out.push('+' + lv.charm + ' charm' + (lv.radius ? ': homes within ' + lv.radius + ' tiles earn ' + lv.charm + '% more' : ''));
+    if (lv.charm) out.push('+' + lv.charm + ' charm' + (lv.radius ? ': homes within ' + lv.radius + ' tiles earn ' + Math.min(lv.charm, SUMI.Sim.CHARM_CAP) + '% more' + (lv.charm >= SUMI.Sim.CHARM_CAP ? ', the most a home can get' : '') : ''));
     return out;
   }
   function needs(d, lv) {

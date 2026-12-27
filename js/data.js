@@ -475,6 +475,53 @@
         { pop: 230, out: { coins: 5800 }, cycleSec: 720, cycleXp: 116, upCost: { coins: 900000, wood: 950, cloth: 480 }, upSec: 3000 },
         { pop: 300, out: { coins: 9600 }, cycleSec: 1000, cycleXp: 170 }
       ]
+    },
+
+    /* ---------- version 1.4: levels 31 to 35 ---------- */
+    liondog: {
+      name: 'Stone Lion-Dog', kanji: '狛犬', cat: 'deco', w: 1, h: 1,
+      cost: { coins: 12000 }, buildSec: 120, unlock: 31, xp: 120, max: 12, needsRoad: false,
+      desc: 'It guards the way in. Its mouth is open because it has something to say.',
+      levels: [
+        { charm: 24, radius: 4 }
+      ]
+    },
+    smith: {
+      name: 'Swordsmith', kanji: '刀鍛冶', cat: 'shop', w: 2, h: 2,
+      cost: { coins: 480000, wood: 500, cloth: 120 }, buildSec: 1800, unlock: 32, xp: 5000, max: 2, needsRoad: true,
+      desc: 'Fire, water and a hammer before sunrise. The neighbours are used to it.',
+      levels: [
+        { jobs: 30, in: { wood: 60, cloth: 6 }, out: { coins: 6200 }, cycleSec: 560, cycleXp: 110, upCost: { coins: 700000, wood: 700, cloth: 240 }, upSec: 2400 },
+        { jobs: 30, in: { wood: 90, cloth: 10 }, out: { coins: 10500 }, cycleSec: 760, cycleXp: 160, upCost: { coins: 1000000, wood: 950, cloth: 400 }, upSec: 3000 },
+        { jobs: 30, in: { wood: 140, cloth: 15 }, out: { coins: 17200 }, cycleSec: 1000, cycleXp: 230 }
+      ]
+    },
+    cedar: {
+      name: 'Great Cedar', kanji: '御神木', cat: 'deco', w: 2, h: 2,
+      cost: { coins: 240000, tea: 200 }, buildSec: 900, unlock: 33, xp: 2400, max: 3, needsRoad: false,
+      desc: 'Older than the town. The flood went round it.',
+      levels: [
+        { charm: 95, radius: 7 }
+      ]
+    },
+    bell: {
+      name: 'Temple Bell', kanji: '鐘楼', cat: 'landmark', w: 2, h: 2,
+      cost: { coins: 1400000, wood: 800, cloth: 400, ink: 20 }, buildSec: 2400, unlock: 34, xp: 9000, max: 1, needsRoad: true,
+      desc: 'One deep note at sunset. You feel it before you hear it.',
+      levels: [
+        { charm: 140, radius: 10, out: { ink: 8 }, cycleSec: 1500, cycleXp: 160, upCost: { coins: 1600000, wood: 1100, cloth: 550 }, upSec: 3000 },
+        { charm: 180, radius: 11, out: { ink: 10 }, cycleSec: 1500, cycleXp: 200 }
+      ]
+    },
+    temple: {
+      name: 'Great Temple', kanji: '大寺', cat: 'landmark', w: 4, h: 4,
+      cost: { coins: 2500000, wood: 1500, cloth: 800, ink: 30 }, buildSec: 3600, unlock: 35, xp: 15000, max: 1, needsRoad: true,
+      desc: 'A hall wide enough for everybody. That was always the plan.',
+      levels: [
+        { charm: 260, radius: 12, out: { ink: 15 }, cycleSec: 1500, cycleXp: 250, upCost: { coins: 3000000, wood: 1800, cloth: 1000 }, upSec: 3600 },
+        { charm: 330, radius: 13, out: { ink: 18 }, cycleSec: 1500, cycleXp: 320, upCost: { coins: 4000000, wood: 2200, cloth: 1300 }, upSec: 3600 },
+        { charm: 420, radius: 15, out: { ink: 22 }, cycleSec: 1500, cycleXp: 400 }
+      ]
     }
   };
 
@@ -482,7 +529,8 @@
   var LEVEL_XP = [
     0, 60, 190, 430, 800, 1400, 2300, 3600, 5400, 7800,
     11200, 15000, 19500, 25000, 31500, 39000, 47500, 57000, 67500, 79000,
-    92000, 107000, 124000, 143000, 164000, 188000, 215000, 245000, 278000, 315000
+    92000, 107000, 124000, 143000, 164000, 188000, 215000, 245000, 278000, 315000,
+    356000, 402000, 453000, 510000, 575000
   ];
 
   function LEVEL_REWARD(level) {
@@ -718,7 +766,21 @@
       'I went in to test it. That was yesterday.'),
     q('f_villa', 'monk', 29, 'f_inn', { kind: 'build', target: 'villa', n: 1 }, { coins: 120000, ink: 12, xp: 10000 },
       'Even Nobles Get Wet Feet', 'A noble family has heard of us, and of how we came back. Build the Noble’s Villa.',
-      'They asked who rules here. I pointed at the lamp.')
+      'They asked who rules here. I pointed at the lamp.'),
+
+    /* the last hill: levels 31 to 35 */
+    q('g_smith', 'carpenter', 32, 'e_last', { kind: 'build', target: 'smith', n: 1 }, { coins: 200000, ink: 12, xp: 12000 },
+      'Better Nails', 'For the last big job I need good iron, and somebody who loves it. Build the Swordsmith.',
+      'She made me one nail. I have hung it on the wall.'),
+    q('g_charm', 'child', 33, 'g_smith', { kind: 'charm', n: 1500 }, { coins: 250000, ink: 12, xp: 14000 },
+      'Can You See It From the Moon?', 'I want the moon to notice us. Bring the town to 1,500 charm.',
+      'It came up early tonight. I am telling you it did.'),
+    q('g_bell', 'monk', 34, 'g_charm', { kind: 'build', target: 'bell', n: 1 }, { coins: 400000, ink: 15, xp: 16000 },
+      'One Deep Note', 'The old bell is still at the bottom of the river. Let it rest. Build a new Temple Bell.',
+      'I rang it once. In the river, something answered.'),
+    q('g_temple', 'keeper', 35, 'g_bell', { kind: 'build', target: 'temple', n: 1 }, { coins: 1000000, ink: 50, xp: 1000 },
+      'A Roof for Everybody', 'The night of the flood I promised them a roof wide enough for us all. Build the Great Temple.',
+      'Everyone who left has come home. Sit with me a moment. Then show me what you will build next.')
   ];
 
   /* ---------- fishing ----------
@@ -841,6 +903,12 @@
   /* Patch notes, newest first. The game's version IS the first one here, so every change players can notice gets an entry:
      small fixes raise the last number (1.2 to 1.2.1), new things raise the middle one (1.2 to 1.3). */
   var NEWS = [
+    { v: '1.4', date: '27 December 2026', title: 'The Great Temple', items: [
+      'Five more levels: the town now grows to level 35.',
+      'The Great Temple, the biggest building so far. It grows twice.',
+      'Also new: Stone Lion-Dog, Swordsmith, Great Cedar and Temple Bell.',
+      'Four new requests, and Genbei’s last promise.',
+      'Fixed: big landmarks now say how much more homes really earn (50% at most).'] },
     { v: '1.3', date: '27 December 2026', title: 'Ten new places', items: [
       'Something new at every level from 15 to 29.',
       'Shops: Pottery Kiln, Lantern Maker and Hot Spring Inn.',

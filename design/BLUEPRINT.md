@@ -193,3 +193,8 @@ These replace the older numbers above.
 - **The wheel** of the watermill is painted in six steps of 10 degrees (`watermill.1.w1` to `.w5`, wheel only). `Art.wheel` lays one over the still picture.
 - **Smoke and steam**: `VENTS` and `Art.fumes` in `js/ink.js`. Smoke only while the place works. Off with reduced motion.
 - A decoration has no timber frame while it is built (`soft`).
+
+## Version 1.4 (levels 31 to 35)
+
+- Lion-dog 31, smith 32, cedar 33, bell 34, Great Temple 35 (4x4, three levels, the biggest charm in the game). Requests `g_smith`, `g_charm`, `g_bell`, `g_temple` follow `e_last`.
+- A town that was already at level 30 keeps its extra experience, so it may rise a level or more the first time it is opened.
